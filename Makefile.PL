@@ -25,9 +25,6 @@ all_from('lib/Mail/Mbox/MessageParser.pm');
 auto_set_bugtracker;
 githubmeta;
 
-# Perl 5.6 doesn't work with URI::Escape. We get an error about Exporter not exporting "import"
-perl_version '5.008';
-
 configure_requires(
   # Module::Install::Bugtracker needs this
   'URI::Escape' => 0,
@@ -62,6 +59,10 @@ auto_license(holder => 'David Coppit');
 no_index 'directory' => 'private-lib';
 
 enable_verbose_cpan_testing();
+
+# Perl 5.6 doesn't work with URI::Escape. We get an error about Exporter not exporting "import"
+# This needs to be after modules that might override it
+perl_version '5.008';
 
 realclean_files('inc');
 
