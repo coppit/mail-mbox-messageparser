@@ -28,6 +28,8 @@ Revision history for Mail-Mbox-MessageParser
     keep it that way
   - Release from CI: pushing a version tag tests, builds and, after approval,
     uploads to CPAN
+  - Convert the README to Markdown (README.md) and refresh the install
+    instructions and links
 
 1.5111  2018-07-12
   - Ensure that temp file is created in temp dir
