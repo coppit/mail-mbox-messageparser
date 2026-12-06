@@ -125,3 +125,8 @@ t/results/reset_newlines_at_beginning.stdout
 't/results/number_mailbox with space.stdout'
 't/results/offset_mailbox with space.stdout'
 't/results/reset_mailbox with space.stdout'
+
+# Author tests
+xt/author/critic.t
+xt/author/pod-coverage.t
+xt/author/pod.t

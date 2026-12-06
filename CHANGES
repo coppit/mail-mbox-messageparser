@@ -7,6 +7,9 @@ Version 1.5112:
   N. Blank-Edelman, whose 2003 report about programs found in the PATH led to
   the install-time locations and now to these variables.
 - Report bugs on GitHub Issues instead of RT
+- Move the POD, POD coverage and Perl::Critic checks to author tests in
+  xt/author, and drop the compile test, so users no longer need Test::Compile
+- Add GitHub Actions CI for Linux (perl 5.8 to latest), macOS and Windows
 
 Version 1.5111:
 - Ensure that temp file is created in temp dir

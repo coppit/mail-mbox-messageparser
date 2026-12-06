@@ -299,8 +299,8 @@ sub _OPEN_FILE_HANDLE
   _dprint "Calling \"$filter_command\" to decompress file \"$file_name\".";
 
   my $oldstderr;
-  open $oldstderr,">&STDERR" or die "Can't save STDERR: $!\n";
-  open STDERR,">" . File::Spec->devnull()
+  open $oldstderr, '>&', \*STDERR or die "Can't save STDERR: $!\n";
+  open STDERR, '>', File::Spec->devnull()
     or die "Can't redirect STDERR to " . File::Spec->devnull() . ": $!\n";
 
   my $file_handle = new FileHandle::Unget($filter_command);
@@ -542,7 +542,7 @@ sub _pipe_from_fork
   else
   {
       close $parent;
-      open(STDOUT, ">&=" . fileno($child)) or die;
+      open(STDOUT, '>&=', fileno($child)) or die;
   }
 
   return $pid;

@@ -19,7 +19,8 @@ Checklist for a release:
 - Clean and test:
   make realclean
   perl Makefile.PL
-  make test TEST_AUTHOR=1
+  make test
+  prove -lr xt   # Author tests: POD, POD coverage and Perl::Critic
   make distcheck # Update MANIFEST and MANIFEST.SKIP if necessary.
   make disttest
 - Make the dist:
