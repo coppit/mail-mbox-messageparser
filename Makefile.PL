@@ -30,7 +30,6 @@ WriteMakefile(
   TEST_REQUIRES => {
     'File::Path' => '2.08',
     'Test::More' => 0,
-    'Text::Diff' => 0,
   },
 
   META_MERGE => {

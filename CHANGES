@@ -13,6 +13,7 @@ Version 1.5112:
 - Require perl 5.8.1, the oldest version modern CPAN tools support
 - Use plain version strings, which every toolchain can parse
 - Enable warnings in all modules
+- The tests no longer need File::Slurper or Text::Diff
 
 Version 1.5111:
 - Ensure that temp file is created in temp dir

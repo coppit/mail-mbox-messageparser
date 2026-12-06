@@ -12,7 +12,6 @@ use Mail::Mbox::MessageParser::Config;
 use File::Spec::Functions qw(:ALL);
 use Test::Utils;
 use FileHandle;
-use File::Slurper qw(read_text write_text);
 
 eval 'require Storable;';
 
@@ -177,7 +176,7 @@ sub GetSecondPart1
 {
   my $source_filename = shift;
 
-  my $mail = read_text($source_filename, undef, 1);
+  my $mail = read_text($source_filename, 1);
 	my ($secondpart) = $mail =~ /.*(From .*)/s;
 
 	return $secondpart;
@@ -189,7 +188,7 @@ sub GetSecondPart2
 {
   my $source_filename = shift;
 
-  my $mail = read_text($source_filename, undef, 1);
+  my $mail = read_text($source_filename, 1);
 	my ($secondpart) = $mail =~ /..*?(From .*)/s;
 
 	return $secondpart;
