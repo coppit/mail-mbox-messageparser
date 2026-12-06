@@ -1113,11 +1113,30 @@ mailbox, or undef at the end of the file.
 =back
 
 
+=head1 EXTERNAL PROGRAMS
+
+To read compressed mailboxes, the module runs bzip2, gzip, lzip or xz. When
+the module is loaded, it looks for each one in the PATH.
+
+To use a specific program instead, or to protect a privileged script from
+whatever else is in its PATH, set the matching environment variable to the
+program's path before the module is loaded: C<MMMP_BZIP2>, C<MMMP_GZIP>,
+C<MMMP_LZIP> or C<MMMP_XZ>. Set a variable to an empty string to disable that
+program. For example:
+
+  BEGIN { $ENV{'MMMP_GZIP'} = '/usr/bin/gzip' }
+  use Mail::Mbox::MessageParser;
+
+The locations in use are in
+C<$Mail::Mbox::MessageParser::Config{'programs'}>.
+
+
 =head1 BUGS
 
 No known bugs.
 
-Contact david@coppit.org for bug reports and suggestions.
+Please report bugs and suggestions at
+L<https://github.com/coppit/mail-mbox-messageparser/issues>.
 
 
 =head1 AUTHOR

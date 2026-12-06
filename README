@@ -36,15 +36,8 @@ the following to the "perl Makefile.PL" command:
 - "INSTALLDIRS=site" (for installation into site-specific Perl directories)
 - "INSTALLDIRS=perl" (for installation into standard Perl directories).
 
-You will be prompted for program locations. You can suppress these prompts by
-appending the path to one or more external programs to the "perl Makefile.PL"
-command. For example, "GZIP=/gnu/bin/gzip BZIP= BZIP2=/bin/bzip2" would set
-values for all but one program.  "BZIP=" disables compression support and
-prevents interactive execution.  (NOTE: These values are not validated as they
-are in the interactive query.)
-
-On Windows, the GNUWin project has Windows ports of many GNU tools. (Get
-"CoreUtils" to get diff and cat.)
+The module looks for bzip2, gzip, lzip and xz in your PATH when it is loaded.
+Each one is needed only to read mailboxes compressed with it.
 
 If you make the installation into your own directory, then remember that you
 must tell perl where to search for modules before trying to 'use' them. For
@@ -85,7 +78,7 @@ The Google Code page:
 http://code.google.com/p/mail-mbox-messageparser/
 
 Bug and feature tracking:
-http://rt.cpan.org/Public/Dist/Display.html?Name=Mail-Mbox-MessageParser
+https://github.com/coppit/mail-mbox-messageparser/issues
 
 When reporting a bug, please attach the output files noted above. If the bug
 is related to processing of a particular mailbox, try to trim the mailbox to

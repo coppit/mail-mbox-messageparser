@@ -1,5 +1,12 @@
 Version 1.5112:
 - Fix minimum perl version
+- Switch the build from Module::Install to plain ExtUtils::MakeMaker. The
+  build no longer asks for program locations; the module finds bzip2, gzip,
+  lzip and xz in the PATH when it is loaded. To use specific programs, set
+  MMMP_BZIP2, MMMP_GZIP, MMMP_LZIP or MMMP_XZ to their paths. Thanks to David
+  N. Blank-Edelman, whose 2003 report about programs found in the PATH led to
+  the install-time locations and now to these variables.
+- Report bugs on GitHub Issues instead of RT
 
 Version 1.5111:
 - Ensure that temp file is created in temp dir

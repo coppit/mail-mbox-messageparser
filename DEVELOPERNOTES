@@ -5,7 +5,8 @@ git checkout:
 $ git clone https://github.com/coppit/mail-mbox-messageparser.git
 
 Check for any open issues and recent test failures:
-- http://rt.cpan.org/Public/Dist/Display.html?Name=Mail-Mbox-MessageParser
+- https://github.com/coppit/mail-mbox-messageparser/issues
+- Older tickets: https://rt.cpan.org/Public/Dist/Display.html?Name=Mail-Mbox-MessageParser
 - http://www.cpantesters.org/distro/M/Mail-Mbox-MessageParser.html
 
 Checklist for a release:

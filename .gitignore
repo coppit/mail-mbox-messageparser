@@ -1,11 +1,8 @@
 /blib/
-inc/
 /Makefile
-/LICENSE
-/META.yml
 /MYMETA.*
 /pm_to_blib
-/Mail-Mbox-MessageParser-*.tar.gz
+/Mail-Mbox-MessageParser-*
+/Makefile.old
 **/*.swp
 /old/
-t/000_standard__*

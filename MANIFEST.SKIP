@@ -22,10 +22,9 @@
 ^\.#
 \..*\.swp$
 
-# These are auto-generated
-t/000_standard__
-
 # Other stuff
+^Mail-Mbox-MessageParser-
+^\.github/
 ^todo$
 ^DEVELOPERNOTES$
 ^announce.sample$
@@ -34,6 +33,3 @@ t/000_standard__
 ^MYMETA.(json|yml)
 parse_test.pl
 
-# Skip filenames with spaces. (I can't specify them in MANIFEST.)
-t/results/.*\s.*
-t/mailboxes/.*\s.*

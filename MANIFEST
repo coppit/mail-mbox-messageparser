@@ -58,8 +58,8 @@ t/stdin_compressed.t
 t/stdin_uncompressed.t
 t/undef_return_value.t
 t/xz.t
-#t/mailboxes/mailbox with space.txt
-#t/mailboxes/mailbox with space.txt.gz
+'t/mailboxes/mailbox with space.txt'
+'t/mailboxes/mailbox with space.txt.gz'
 t/mailboxes/non-mailbox.txt.gz
 t/mailboxes/vm-emacs.txt
 t/results/grep_1
@@ -120,44 +120,8 @@ t/results/reset_mailseparators.stdout
 t/results/reset_malformed.stdout
 t/results/reset_newlines_at_beginning.stdout
 t/results/reset_newlines_at_beginning.stdout
-#t/results/length_mailbox with space.stdout
-#t/results/line_number_mailbox with space.stdout
-#t/results/number_mailbox with space.stdout
-#t/results/offset_mailbox with space.stdout
-#t/results/reset_mailbox with space.stdout
-
-# Module::Install extensions
-inc/File/Slurper.pm
-inc/Module/Install.pm
-inc/Module/Install/AutoLicense.pm
-inc/Module/Install/AutomatedTester.pm
-inc/Module/Install/Base.pm
-inc/Module/Install/Bugtracker.pm
-inc/Module/Install/Can.pm
-inc/Module/Install/CheckOptional.pm
-inc/Module/Install/Fetch.pm
-inc/Module/Install/GetProgramLocations.pm
-inc/Module/Install/GithubMeta.pm
-inc/Module/Install/Include.pm
-inc/Module/Install/Makefile.pm
-inc/Module/Install/Metadata.pm
-inc/Module/Install/PRIVATE/Add_Test_Target.pm
-inc/Module/Install/PRIVATE/Configure_Programs.pm
-inc/Module/Install/PRIVATE/Enable_Verbose_CPAN_Testing.pm
-inc/Module/Install/PRIVATE/Fix_Sort_Versions.pm
-inc/Module/Install/StandardTests.pm
-inc/Module/Install/Win32.pm
-inc/Module/Install/WriteAll.pm
-inc/Sort/Versions.pm
-inc/URI/Escape.pm
-
-# Private Module::Install extensions
-private-lib/Module/Install/PRIVATE/Add_Test_Target.pm
-private-lib/Module/Install/PRIVATE/Configure_Programs.pm
-private-lib/Module/Install/PRIVATE/Enable_Verbose_CPAN_Testing.pm
-private-lib/Module/Install/PRIVATE/Fix_Sort_Versions.pm
-
-# Needed for Module::Install::CheckOptional
-inc/Module/AutoInstall.pm
-
-META.yml
+'t/results/length_mailbox with space.stdout'
+'t/results/line_number_mailbox with space.stdout'
+'t/results/number_mailbox with space.stdout'
+'t/results/offset_mailbox with space.stdout'
+'t/results/reset_mailbox with space.stdout'

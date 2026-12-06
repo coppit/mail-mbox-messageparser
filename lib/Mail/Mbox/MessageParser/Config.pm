@@ -2,20 +2,41 @@ package Mail::Mbox::MessageParser::Config;
 
 use strict;
 
+use IPC::Cmd ();
+
 use vars qw( $VERSION %Config );
 
 $VERSION = sprintf "%d.%02d%02d", q/0.1.2/ =~ /(\d+)/g;
 
+# Find a program when the module is loaded. An environment variable such as
+# MMMP_GZIP overrides the search: set it to the program's path to use that
+# program, or to an empty string to disable it. Otherwise the program is
+# looked for in the PATH, as IPC::Cmd's can_run() does it. Returns undef if
+# it isn't found.
+sub _find_program
+{
+  my $name = shift;
+
+  my $variable = 'MMMP_' . uc $name;
+  if (defined $ENV{$variable})
+  {
+    return $ENV{$variable} eq '' ? undef : $ENV{$variable};
+  }
+
+  return IPC::Cmd::can_run($name);
+}
+
 %Mail::Mbox::MessageParser::Config = (
   'programs' => {
-    'bzip' => '/usr/bin/bzip2',
-    'bzip2' => '/usr/bin/bzip2',
-    'cat' => '/usr/local/opt/coreutils/libexec/gnubin/cat',
-    'diff' => '/usr/bin/diff',
+    'bzip' => _find_program('bzip2'),
+    'bzip2' => _find_program('bzip2'),
+    'cat' => _find_program('cat'),
+    'diff' => _find_program('diff'),
+    # Grep support is disabled
     'grep' => undef,
-    'gzip' => '/usr/bin/gzip',
-    'lzip' => '/usr/local/bin/lzip',
-    'xz' => '/usr/local/bin/xz',
+    'gzip' => _find_program('gzip'),
+    'lzip' => _find_program('lzip'),
+    'xz' => _find_program('xz'),
   },
 
   'max_testchar_buffer_size' => 1048576,

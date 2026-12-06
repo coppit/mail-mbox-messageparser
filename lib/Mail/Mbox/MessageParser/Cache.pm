@@ -273,7 +273,8 @@ These methods are overridden in this subclass of Mail::Mbox::MessageParser.
 
 No known bugs.
 
-Contact david@coppit.org for bug reports and suggestions.
+Please report bugs and suggestions at
+L<https://github.com/coppit/mail-mbox-messageparser/issues>.
 
 
 =head1 AUTHOR
