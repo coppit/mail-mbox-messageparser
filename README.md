@@ -77,7 +77,7 @@ and attach the mailbox to the issue.
 
 ## Copyright
 
-Copyright (c) 2000-2004 David Coppit. All rights reserved, save those granted
+Copyright (c) 2000-2026 David Coppit. All rights reserved, save those granted
 by the license. See the file LICENSE for licensing terms.
 
 ## Author

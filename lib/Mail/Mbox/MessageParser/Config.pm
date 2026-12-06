@@ -6,7 +6,7 @@ use warnings;
 
 use IPC::Cmd ();
 
-our $VERSION = '0.0102';
+our $VERSION = '0.0103';
 our %Config;
 
 # Find a program when the module is loaded. An environment variable such as

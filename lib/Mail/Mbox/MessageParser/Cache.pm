@@ -8,7 +8,7 @@ use Carp;
 use Mail::Mbox::MessageParser;
 use Mail::Mbox::MessageParser::MetaInfo;
 
-our $VERSION = '1.3002';
+our $VERSION = '1.3003';
 our ($_DEBUG, @ISA, $_CACHE);
 
 @ISA = qw( Exporter Mail::Mbox::MessageParser );
