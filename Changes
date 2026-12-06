@@ -26,6 +26,8 @@ Revision history for Mail-Mbox-MessageParser
     Sokolovsky for the report. https://rt.cpan.org/Ticket/Display.html?id=19817
   - Rename CHANGES to Changes in the standard format, with an author test to
     keep it that way
+  - Release from CI: pushing a version tag tests, builds and, after approval,
+    uploads to CPAN
 
 1.5111  2018-07-12
   - Ensure that temp file is created in temp dir
