@@ -19,6 +19,9 @@ Version 1.5112:
   From line while reading the first email of a mailbox, were affected. Thanks
   to Peter Nowee for the report and sample mailboxes.
   https://rt.cpan.org/Ticket/Display.html?id=130862
+- A message that says it is multipart but has no parts no longer swallows the
+  emails after it when a later email uses the same boundary. Thanks to Paul
+  Sokolovsky for the report. https://rt.cpan.org/Ticket/Display.html?id=19817
 
 Version 1.5111:
 - Ensure that temp file is created in temp dir

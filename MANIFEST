@@ -32,6 +32,7 @@ t/grep.t
 t/gzip.t
 t/length.t
 t/line_number.t
+t/multipart_without_parts.t
 t/lzip.t
 t/mailboxes/binary_body.txt
 t/mailboxes/hessbug.txt

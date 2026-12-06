@@ -6,8 +6,6 @@
 - The above 3 issues were observed while investigating an email from
   Pali Rohár <pali.rohar@gmail.com>
 
-- Wrong assumption parsing Multipart/Mixed messages
-  https://rt.cpan.org/Ticket/Display.html?id=19817
 - thousands of warnings during tests
   https://rt.cpan.org/Ticket/Display.html?id=13134
 - Add compression support to grep

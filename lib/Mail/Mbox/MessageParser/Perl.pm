@@ -275,11 +275,29 @@ sub _read_email_parts
 
   return 1 unless defined $boundary;
 
+  my $endline = $self->{'endline'};
+
+  # Some messages say they are multipart but have no parts. If the next email
+  # starts before the first boundary line, treat this one as having a single
+  # part. Otherwise the search below for the closing boundary would read on
+  # into later emails, and could take them all as part of this one if a
+  # later email uses the same boundary.
+  pos($self->{'READ_BUFFER'}) = $self->{'START_OF_BODY'};
+
+  my $opening_boundary = qr/^--\Q$boundary\E[ \t]*$endline/m;
+  my $next_email =
+    qr/$endline$endline(?=$Mail::Mbox::MessageParser::Config{'from_pattern'})/m;
+
+  if ($self->_read_until_match(qr/$opening_boundary|$next_email/m,0) &&
+      $self->{'READ_BUFFER'} !~ /\G$opening_boundary/)
+  {
+    return 1;
+  }
+
   # RFC 1521 says the boundary can be no longer than 70 characters. Back up a
   # little more than that. Unlike _read_rest_of_email() we don't have to
-	# worry about infinite loops here since the pattern is designed to not
-	# match falsely.
-  my $endline = $self->{'endline'};
+  # worry about infinite loops here since the pattern is designed to not
+  # match falsely.
   $self->_read_until_match(qr/^--\Q$boundary\E--$endline/m,76)
     or return 0;
 
