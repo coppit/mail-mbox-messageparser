@@ -1,4 +1,4 @@
-CHANGES
+Changes
 LICENSE
 MANIFEST
 Makefile.PL
@@ -129,6 +129,7 @@ t/results/reset_newlines_at_beginning.stdout
 't/results/reset_mailbox with space.stdout'
 
 # Author tests
+xt/author/changes.t
 xt/author/critic.t
 xt/author/pod-coverage.t
 xt/author/pod.t
