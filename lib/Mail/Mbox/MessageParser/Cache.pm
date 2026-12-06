@@ -1,17 +1,17 @@
 package Mail::Mbox::MessageParser::Cache;
 
+use 5.008001;
 use strict;
+use warnings;
 use Carp;
 
 use Mail::Mbox::MessageParser;
 use Mail::Mbox::MessageParser::MetaInfo;
 
-use vars qw( $VERSION $_DEBUG @ISA );
-use vars qw( $_CACHE );
+our $VERSION = '1.3002';
+our ($_DEBUG, @ISA, $_CACHE);
 
 @ISA = qw( Exporter Mail::Mbox::MessageParser );
-
-$VERSION = sprintf "%d.%02d%02d", q/1.30.2/ =~ /(\d+)/g;
 
 *_ENTRY_STILL_VALID = \&Mail::Mbox::MessageParser::MetaInfo::_ENTRY_STILL_VALID;
 sub _ENTRY_STILL_VALID;

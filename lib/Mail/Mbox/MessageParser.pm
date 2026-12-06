@@ -1,7 +1,8 @@
 package Mail::Mbox::MessageParser;
 
+use 5.008001;
 use strict;
-use 5.005;
+use warnings;
 use Carp;
 use FileHandle::Unget;
 use File::Spec;
@@ -15,12 +16,11 @@ use Mail::Mbox::MessageParser::Perl;
 use Mail::Mbox::MessageParser::Grep;
 use Mail::Mbox::MessageParser::Cache;
 
-use vars qw( @ISA $VERSION $_DEBUG );
-use vars qw( $_CACHE $UPDATING_CACHE );
+our $VERSION = '1.5112';
+our (@ISA, $_DEBUG, $_CACHE, $UPDATING_CACHE);
 
 @ISA = qw(Exporter);
 
-$VERSION = sprintf "%d.%02d%02d", q/1.51.12/ =~ /(\d+)/g;
 $_DEBUG = 0;
 
 #-------------------------------------------------------------------------------
@@ -908,10 +908,6 @@ sub _GET_HEADER_FIELD
   my $endline = shift;
 
   die unless ref $email_header;
-
-  # Avoid perl 5.6 bug which causes spurious warning even though $email_header
-  # is defined.
-  local $^W = 0 if $] >= 5.006 && $] < 5.008;
 
   if ($header_name =~ /^From$/i &&
     $$email_header =~ /^((?:From\s|X-From-Line:|X-Draft-From:).*$endline(\s.*$endline)*)/im)

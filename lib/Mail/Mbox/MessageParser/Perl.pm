@@ -1,16 +1,17 @@
 package Mail::Mbox::MessageParser::Perl;
 
+use 5.008001;
 use strict;
+use warnings;
 use Carp;
 
 use Mail::Mbox::MessageParser;
 use Mail::Mbox::MessageParser::Config;
 
-use vars qw( $VERSION $_DEBUG @ISA );
+our $VERSION = '1.6005';
+our ($_DEBUG, @ISA);
 
 @ISA = qw( Exporter Mail::Mbox::MessageParser );
-
-$VERSION = sprintf "%d.%02d%02d", q/1.60.5/ =~ /(\d+)/g;
 
 *_DEBUG = \$Mail::Mbox::MessageParser::_DEBUG;
 *_dprint = \&Mail::Mbox::MessageParser::_dprint;

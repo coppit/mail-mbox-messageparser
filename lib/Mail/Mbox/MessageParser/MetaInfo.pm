@@ -1,16 +1,16 @@
 package Mail::Mbox::MessageParser::MetaInfo;
 
+use 5.008001;
 use strict;
+use warnings;
 use Carp;
 
 use Mail::Mbox::MessageParser;
 
-use vars qw( $VERSION $_DEBUG @ISA );
-use vars qw( $_CACHE %_CACHE_OPTIONS $UPDATING_CACHE );
+our $VERSION = '0.0200';
+our ($_DEBUG, @ISA, $_CACHE, %_CACHE_OPTIONS, $UPDATING_CACHE);
 
 @ISA = qw( Exporter );
-
-$VERSION = sprintf "%d.%02d%02d", q/0.2.0/ =~ /(\d+)/g;
 
 *_DEBUG = \$Mail::Mbox::MessageParser::_DEBUG;
 *_dprint = \&Mail::Mbox::MessageParser::_dprint;

@@ -1,12 +1,13 @@
 package Mail::Mbox::MessageParser::Config;
 
+use 5.008001;
 use strict;
+use warnings;
 
 use IPC::Cmd ();
 
-use vars qw( $VERSION %Config );
-
-$VERSION = sprintf "%d.%02d%02d", q/0.1.2/ =~ /(\d+)/g;
+our $VERSION = '0.0102';
+our %Config;
 
 # Find a program when the module is loaded. An environment variable such as
 # MMMP_GZIP overrides the search: set it to the program's path to use that
