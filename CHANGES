@@ -14,6 +14,11 @@ Version 1.5112:
 - Use plain version strings, which every toolchain can parse
 - Enable warnings in all modules
 - The tests no longer need File::Slurper or Text::Diff
+- Fix emails being merged when a "From " line started near the end of a 20000
+  byte read chunk and continued into the next one. Long From lines, and any
+  From line while reading the first email of a mailbox, were affected. Thanks
+  to Peter Nowee for the report and sample mailboxes.
+  https://rt.cpan.org/Ticket/Display.html?id=130862
 
 Version 1.5111:
 - Ensure that temp file is created in temp dir
