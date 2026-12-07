@@ -78,6 +78,8 @@ sub reset
   $self->{'START_OF_EMAIL'} = 0;
   $self->{'END_OF_EMAIL'} = 0;
 
+  delete $self->{'SEARCH'};
+
   $self->SUPER::reset();
 }
 
@@ -123,6 +125,233 @@ sub read_next_email
 
   return undef if $self->end_of_file(); ## no critic (ProhibitExplicitReturnUndef)
 
+  $self->_find_next_email();
+
+  return $self->_extract_email_and_finalize();
+}
+
+#-------------------------------------------------------------------------------
+
+sub read_next_email_matching
+{
+  my $self = shift;
+  my $pattern = shift;
+
+  $pattern = _compiled_pattern($pattern) unless ref $pattern eq 'Regexp';
+
+  until ($self->end_of_file())
+  {
+    # This never reaches the end of the file: it stops at the start of an
+    # email
+    $self->_skip_emails_before_match($pattern);
+
+    $self->_find_next_email();
+
+    my $email_end = $self->{'CURRENT_OFFSET'} - $self->{'START_OF_EMAIL'} +
+      $self->{'END_OF_EMAIL'};
+
+    # Usually the skip already found the next match
+    my $search = $self->{'SEARCH'};
+    my $match;
+    $match = $search->{'match'}
+      if defined $search && $search->{'pattern'} eq $pattern;
+    $match = $self->_next_match($pattern, $self->{'START_OF_EMAIL'})
+      unless defined $match && $match >= $self->{'CURRENT_OFFSET'};
+
+    if (defined $match && $match < $email_end)
+    {
+      my $email = $self->_extract_email_and_finalize();
+
+      # A match that ends in the email doesn't need checking again
+      return $email if $self->{'SEARCH'}{'match_end'} <= $email_end ||
+        $$email =~ $pattern;
+    }
+    else
+    {
+      $self->_skip_email_and_finalize();
+    }
+  }
+
+  return undef; ## no critic (ProhibitExplicitReturnUndef)
+}
+
+#-------------------------------------------------------------------------------
+
+# Returns the mailbox offset of the first match of the pattern at or after
+# buffer position $from, or undef if there is none in the buffer. The pattern
+# is searched for in the whole buffer, not one email at a time, and the result
+# is remembered, so the emails before a match are skipped without searching
+# them again. Offsets in the mailbox are kept, not positions in the buffer,
+# because the buffer is shifted as it is read.
+sub _next_match
+{
+  my $self = shift;
+  my $pattern = shift;
+  my $from = shift;
+
+  # The mailbox offset of the start of the buffer
+  my $buffer_offset = $self->{'CURRENT_OFFSET'} - $self->{'START_OF_EMAIL'};
+  my $from_offset = $buffer_offset + $from;
+  my $buffer_end = $buffer_offset + length($self->{'READ_BUFFER'});
+
+  my $search = $self->{'SEARCH'};
+
+  if (defined $search && $search->{'pattern'} eq $pattern &&
+      $search->{'from'} <= $from_offset)
+  {
+    # The first match after where the last search started
+    if (defined $search->{'match'})
+    {
+      return $search->{'match'} if $search->{'match'} >= $from_offset;
+    }
+    # The last search found no match up to the end of the buffer then
+    elsif ($search->{'to'} >= $buffer_end)
+    {
+      return undef; ## no critic (ProhibitExplicitReturnUndef)
+    }
+  }
+
+  $search = $self->{'SEARCH'} ||= {};
+  $search->{'pattern'} = $pattern;
+  $search->{'from'} = $from_offset;
+  $search->{'to'} = $buffer_end;
+  $search->{'match'} = undef;
+
+  # Searching must not disturb the parser's position in the buffer
+  my $saved_position = pos($self->{'READ_BUFFER'});
+
+  pos($self->{'READ_BUFFER'}) = $from;
+  if ($self->{'READ_BUFFER'} =~ m/$pattern/g)
+  {
+    $search->{'match'} = $buffer_offset + $-[0];
+    $search->{'match_end'} = $buffer_offset + $+[0];
+  }
+
+  pos($self->{'READ_BUFFER'}) = $saved_position;
+
+  return $search->{'match'};
+}
+
+#-------------------------------------------------------------------------------
+
+# Steps over the emails in the buffer that end before the next match of the
+# pattern, without copying them. It stops at any email it can't be sure about,
+# such as a multipart email or one that ends after the buffer, and leaves that
+# to _find_next_email(). The boundaries it finds are the ones
+# _find_next_email() would find.
+sub _skip_emails_before_match
+{
+  my $self = shift;
+  my $pattern = shift;
+
+  my $buffer = \$self->{'READ_BUFFER'};
+  my $first_start = $self->{'END_OF_EMAIL'};
+
+  # Between emails, CURRENT_OFFSET is the offset of the next email, so make
+  # START_OF_EMAIL its position in the buffer, as _find_next_email() would
+  $self->{'START_OF_EMAIL'} = $first_start;
+
+  my $match = $self->_next_match($pattern, $first_start);
+  my $buffer_offset = $self->{'CURRENT_OFFSET'} - $self->{'START_OF_EMAIL'};
+  my $limit = defined $match ? $match - $buffer_offset : length($$buffer);
+
+  my $endline = $self->{'endline'};
+  my $blank_line = $endline x 2;
+  my $from_pattern =
+    _compiled_pattern($Mail::Mbox::MessageParser::Config{'from_pattern'});
+
+  my $start = $first_start;
+  my $resume_position = pos($$buffer);
+  my $count = 0;
+
+  # Lines in the emails skipped so far, counted only when filling the cache
+  my $lines = 0;
+
+  # The position of the next multipart Content-Type line, so each header
+  # doesn't have to be searched for one
+  my $multipart = -1;
+
+  while (1)
+  {
+    # Where _read_header() would start looking for the end of the header
+    my $search_start = $resume_position;
+    $search_start = $start
+      if !defined $search_start || $search_start < $start;
+
+    my $end_of_header = index($$buffer, $blank_line, $search_start);
+    last if $end_of_header == -1 || $end_of_header >= $limit;
+
+    # Leave multipart emails to _find_next_email()
+    if ($multipart < $start)
+    {
+      pos($$buffer) = $start;
+      $multipart = $$buffer =~ /^content-type: *multipart/img ? $-[0] :
+        length($$buffer);
+    }
+    last if $multipart < $end_of_header;
+
+    # Look for the next email as _read_rest_of_email() does
+    pos($$buffer) = $end_of_header;
+
+    my $end;
+    while ($$buffer =~ m/$from_pattern/g)
+    {
+      my $candidate = pos($$buffer) - length($1);
+
+      if (_STARTS_EMAIL($buffer, $start, $candidate, $endline))
+      {
+        $end = $candidate;
+        last;
+      }
+    }
+
+    last unless defined $end && $end <= $limit;
+
+    # Record the email in the cache as read_next_email() would
+    if ($Mail::Mbox::MessageParser::UPDATING_CACHE)
+    {
+      my $emails = $Mail::Mbox::MessageParser::Cache::_CACHE->
+        {$self->{'file_name'}}{'emails'};
+
+      $emails->[$self->{'email_number'} + $count] = {
+        'length' => $end - $start,
+        'line_number' => $self->{'CURRENT_LINE_NUMBER'} + $lines,
+        'offset' => $self->{'CURRENT_OFFSET'} + $start - $first_start,
+        'validated' => 1,
+      };
+
+      $Mail::Mbox::MessageParser::Cache::_CACHE->
+        {$self->{'file_name'}}{'modified'} = 1;
+
+      $lines += (substr($$buffer, $start, $end - $start) =~ tr/\n//);
+    }
+
+    $count++;
+    $start = $end;
+    $resume_position = pos($$buffer);
+  }
+
+  pos($$buffer) = $resume_position;
+
+  return unless $count;
+
+  $self->{'CURRENT_LINE_NUMBER'} +=
+    (substr($$buffer, $first_start, $start - $first_start) =~ tr/\n//);
+  $self->{'CURRENT_OFFSET'} += $start - $first_start;
+  $self->{'email_number'} += $count;
+  $self->{'START_OF_EMAIL'} = $self->{'END_OF_EMAIL'} = $start;
+
+  return;
+}
+
+#-------------------------------------------------------------------------------
+
+# Finds the start and end of the next email in the buffer, reading more of the
+# mailbox as needed.
+sub _find_next_email
+{
+  my $self = shift;
+
   $self->{'email_line_number'} = $self->{'CURRENT_LINE_NUMBER'};
   $self->{'email_offset'} = $self->{'CURRENT_OFFSET'};
 
@@ -132,7 +361,7 @@ sub read_next_email
   # header so that we can get any following newlines as well)
   unless ($self->_read_header())
   {
-    return $self->_extract_email_and_finalize();
+    return;
   }
 
   unless ($self->_read_email_parts())
@@ -164,12 +393,12 @@ sub read_next_email
     # next email.
     $self->_read_rest_of_email();
 
-    return $self->_extract_email_and_finalize();
+    return;
   }
 
   $self->_read_rest_of_email();
 
-  return $self->_extract_email_and_finalize();
+  return;
 }
 
 #-------------------------------------------------------------------------------
@@ -189,28 +418,8 @@ sub _read_rest_of_email
     {
       $self->{'END_OF_EMAIL'} = pos($self->{'READ_BUFFER'}) - length($1);
 
-      my $endline = $self->{'endline'};
-
-      # Keep looking if the header we found is part of a "Begin Included
-      # Message".
-      my $end_of_string = '';
-      my $backup_amount = 100;
-      do
-      {
-        $backup_amount *= 2;
-        $backup_amount = $self->{'END_OF_EMAIL'} - $self->{'START_OF_EMAIL'}
-          if $backup_amount >
-            $self->{'END_OF_EMAIL'} - $self->{'START_OF_EMAIL'};
-
-        $end_of_string = substr($self->{'READ_BUFFER'},
-          $self->{'END_OF_EMAIL'}-$backup_amount, $backup_amount);
-      } while (index($end_of_string, "$endline$endline") == -1 &&
-        $backup_amount < $self->{'END_OF_EMAIL'} - $self->{'START_OF_EMAIL'});
-
-      next if $end_of_string =~
-          /$endline-----(?: Begin Included Message |Original Message)-----$endline[^\r\n]*(?:$endline)*$/i;
-
-      next unless $end_of_string =~ /$endline$endline$/;
+      next unless _STARTS_EMAIL(\$self->{'READ_BUFFER'},
+        $self->{'START_OF_EMAIL'}, $self->{'END_OF_EMAIL'}, $self->{'endline'});
 
       # Found the next email!
       return;
@@ -252,6 +461,43 @@ sub _read_rest_of_email
 
     redo;
   }
+}
+
+#-------------------------------------------------------------------------------
+
+# Returns true if a From line found at $from in the buffer starts a new email,
+# for an email that starts at $start_of_email: the From line must follow a
+# blank line, and not be part of a "Begin Included Message".
+sub _STARTS_EMAIL
+{
+  my ($buffer, $start_of_email, $from, $endline) = @_;
+
+  my $blank_line = "$endline$endline";
+
+  # A quick answer for the usual case: the From line follows a blank line, and
+  # there's no "-----" in the email that could start a "Begin Included
+  # Message"
+  return 1 if $from - $start_of_email >= length($blank_line) &&
+    substr($$buffer, $from - length($blank_line), length($blank_line)) eq
+      $blank_line &&
+    rindex($$buffer, '-----', $from) < $start_of_email;
+
+  my $end_of_string = '';
+  my $backup_amount = 100;
+  do
+  {
+    $backup_amount *= 2;
+    $backup_amount = $from - $start_of_email
+      if $backup_amount > $from - $start_of_email;
+
+    $end_of_string = substr($$buffer, $from-$backup_amount, $backup_amount);
+  } while (index($end_of_string, "$endline$endline") == -1 &&
+    $backup_amount < $from - $start_of_email);
+
+  return 0 if $end_of_string =~
+      /$endline-----(?: Begin Included Message |Original Message)-----$endline[^\r\n]*(?:$endline)*$/i;
+
+  return $end_of_string =~ /$endline$endline$/ ? 1 : 0;
 }
 
 #-------------------------------------------------------------------------------
@@ -329,14 +575,42 @@ sub _extract_email_and_finalize
   my $email = substr($self->{'READ_BUFFER'}, $self->{'START_OF_EMAIL'},
     $self->{'email_length'});
 
-  $self->{'CURRENT_LINE_NUMBER'} += ($email =~ tr/\n//);
+  $self->_finalize_email(\$email);
+
+  return \$email;
+}
+
+#-------------------------------------------------------------------------------
+
+# Like _extract_email_and_finalize(), but without copying the email out of
+# the buffer
+sub _skip_email_and_finalize
+{
+  my $self = shift;
+
+  $self->{'email_length'} = $self->{'END_OF_EMAIL'}-$self->{'START_OF_EMAIL'};
+
+  $self->_finalize_email(\substr($self->{'READ_BUFFER'},
+    $self->{'START_OF_EMAIL'}, $self->{'email_length'}));
+
+  return;
+}
+
+#-------------------------------------------------------------------------------
+
+sub _finalize_email
+{
+  my $self = shift;
+  my $email = shift;
+
+  $self->{'CURRENT_LINE_NUMBER'} += ($$email =~ tr/\n//);
   $self->{'CURRENT_OFFSET'} += $self->{'email_length'};
 
   $self->{'email_number'}++;
 
   $self->SUPER::read_next_email();
 
-  return \$email;
+  return;
 }
 
 #-------------------------------------------------------------------------------
@@ -542,6 +816,8 @@ describing the error.
 =item reset()
 
 =item read_next_email()
+
+=item read_next_email_matching()
 
 These methods are overridden in this subclass of Mail::Mbox::MessageParser.
 

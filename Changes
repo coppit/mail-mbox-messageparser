@@ -34,6 +34,11 @@ Revision history for Mail-Mbox-MessageParser
   - Parse mailboxes of small emails about 40% faster. The Perl implementation
     compiled its search patterns again for every email; it now compiles them
     once. It also reads 64 KB at a time instead of 20000 bytes.
+  - Add read_next_email_matching(), which returns the next email that a
+    pattern matches. The Perl and cache implementations search many emails
+    at once and skip the ones before the next match without copying them, so
+    a search that matches few emails runs much faster than reading every
+    email.
   - Rename CHANGES to Changes in the standard format, with an author test to
     keep it that way
   - Release from CI: pushing a version tag tests, builds and, after approval,

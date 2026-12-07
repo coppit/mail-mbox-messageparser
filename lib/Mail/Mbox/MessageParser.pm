@@ -901,6 +901,26 @@ sub read_next_email
 # - 'From ' also looks for Gnus 'X-From-Line:' or 'X-Draft-From:'
 
 # Stolen from grepmail
+# The Perl implementation overrides this with a faster version. The others
+# read every email and check it.
+sub read_next_email_matching
+{
+  my $self = shift;
+  my $pattern = shift;
+
+  $pattern = qr/$pattern/m unless ref $pattern eq 'Regexp';
+
+  until ($self->end_of_file())
+  {
+    my $email = $self->read_next_email();
+    return $email if defined $email && $$email =~ $pattern;
+  }
+
+  return undef; ## no critic (ProhibitExplicitReturnUndef)
+}
+
+#-------------------------------------------------------------------------------
+
 sub _GET_HEADER_FIELD
 {
   my $email_header = shift;
@@ -1105,6 +1125,25 @@ Returns the byte offset of the last email read.
 
 Returns a reference to a scalar holding the text of the next email in the
 mailbox, or undef at the end of the file.
+
+
+=item read_next_email_matching($pattern)
+
+Like read_next_email(), but skips emails that the pattern doesn't match.
+I<$pattern> is a compiled pattern (C<qr//>) or a string, which is compiled
+with the C</m> modifier. Returns a reference to the text of the next email in
+which the pattern matches, or undef if no email after the current one does.
+line_number(), number(), length() and offset() describe the email returned, and
+skipped emails are counted in number().
+
+The Perl implementation searches the whole read buffer for the pattern instead
+of each email, so emails before the next match are found without being copied
+or searched. That makes this much faster than calling read_next_email() and
+matching each email, when few emails match.
+
+The pattern is searched for in the mailbox text, so patterns that depend on
+where the text starts or ends, such as C<\A>, C<\z> or lookbehinds at the start
+of an email, may not match an email that they would match on its own.
 
 =back
 

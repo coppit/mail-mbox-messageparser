@@ -55,6 +55,7 @@ t/no_warnings.t
 t/number.t
 t/offset.t
 t/prologue.t
+t/read_next_email_matching.t
 t/reset.t
 t/separators.t
 t/speed.pl

@@ -89,6 +89,98 @@ sub _read_prologue
 
 #-------------------------------------------------------------------------------
 
+# Reads blocks of whole emails, using the cached email boundaries, and
+# searches each block for the pattern, so emails before a match are skipped
+# without being read one at a time.
+sub read_next_email_matching
+{
+  my $self = shift;
+  my $pattern = shift;
+
+  $pattern = qr/$pattern/m unless ref $pattern eq 'Regexp';
+
+  # The most to read at once, unless one email is longer
+  my $block_size =
+    16 * ($Mail::Mbox::MessageParser::Config{'read_chunk_size'} || 65536);
+
+  until ($self->end_of_file())
+  {
+    return $self->SUPER::read_next_email_matching($pattern)
+      unless defined $self->{'file_name'} &&
+        _ENTRY_STILL_VALID($self->{'file_name'});
+
+    my $emails = $_CACHE->{$self->{'file_name'}}{'emails'};
+    my $first = $self->{'email_number'};
+
+    # Let read_next_email() deal with an email it would complain about
+    unless ($emails->[$first]{'validated'})
+    {
+      my $email = $self->read_next_email();
+      return $email if defined $email && $$email =~ $pattern;
+      next;
+    }
+
+    my $block_start = $emails->[$first]{'offset'};
+    my $last = $first;
+    $last++ while $last + 1 <= $#$emails &&
+      $emails->[$last + 1]{'validated'} &&
+      $emails->[$last + 1]{'offset'} + $emails->[$last + 1]{'length'} -
+        $block_start <= $block_size;
+
+    my $block_length =
+      $emails->[$last]{'offset'} + $emails->[$last]{'length'} - $block_start;
+
+    my $block = '';
+    while (length($block) < $block_length)
+    {
+      read($self->{'file_handle'}, $block, $block_length - length($block),
+        length($block)) or last;
+    }
+
+    my $number = $first;
+
+    while ($block =~ m/$pattern/g)
+    {
+      my $match_start = $-[0];
+      my $match_end = $+[0];
+
+      $number++ while $number < $last &&
+        $emails->[$number + 1]{'offset'} - $block_start <= $match_start;
+
+      my $email_start = $emails->[$number]{'offset'} - $block_start;
+      my $email_end = $email_start + $emails->[$number]{'length'};
+
+      my $email = substr($block, $email_start, $email_end - $email_start);
+
+      # A match that ends in the email doesn't need checking again
+      if ($match_end <= $email_end || $email =~ $pattern)
+      {
+        # Put back what follows the email, for the next read
+        $self->{'file_handle'}->ungets(substr($block, $email_end))
+          if $email_end < length($block);
+
+        $self->{'email_line_number'} = $emails->[$number]{'line_number'};
+        $self->{'email_offset'} = $emails->[$number]{'offset'};
+        $self->{'email_length'} = $emails->[$number]{'length'};
+        $self->{'email_number'} = $number + 1;
+
+        return \$email;
+      }
+
+      # Keep looking after this email
+      pos($block) = $email_end;
+      $number++;
+      last if $number > $last;
+    }
+
+    $self->{'email_number'} = $last + 1;
+  }
+
+  return undef; ## no critic (ProhibitExplicitReturnUndef)
+}
+
+#-------------------------------------------------------------------------------
+
 sub read_next_email
 {
   my $self = shift;
@@ -263,6 +355,8 @@ describing the error.
 =item reset()
 
 =item read_next_email()
+
+=item read_next_email_matching()
 
 These methods are overridden in this subclass of Mail::Mbox::MessageParser.
 
