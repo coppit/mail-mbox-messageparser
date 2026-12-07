@@ -613,7 +613,7 @@ sub _DO_NONWINDOWS_DECOMPRESSION
   # uncompressed input.
   unless ($pid)
   {
-    open(my $front_of_pipe, "|$filter_command 2>" . File::Spec->devnull())
+    open(my $front_of_pipe, "|-", "$filter_command 2>" . File::Spec->devnull())
       or return (undef,"Can't execute \"$filter_command\" on file handle: $!");
 
     binmode $front_of_pipe;
