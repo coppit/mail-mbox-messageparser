@@ -28,6 +28,9 @@ Revision history for Mail-Mbox-MessageParser
     implementation, which gave thousands of warnings during the tests, has
     been disabled since 1.5002. Thanks to Robert Rothenberg for the report.
     https://rt.cpan.org/Ticket/Display.html?id=13134
+  - Fix the Perl implementation slowing down badly on an email with a very
+    long line. It searched the whole line again after every 20000 byte read
+    chunk, so a 64 MB line took 10 seconds instead of a tenth of a second.
   - Rename CHANGES to Changes in the standard format, with an author test to
     keep it that way
   - Release from CI: pushing a version tag tests, builds and, after approval,
