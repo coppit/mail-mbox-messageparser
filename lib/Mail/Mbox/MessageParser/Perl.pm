@@ -59,6 +59,8 @@ sub _init
   $self->{'START_OF_EMAIL'} = 0;
   $self->{'END_OF_EMAIL'} = 0;
 
+  $self->{'MATCH_RATE'} = 0;
+
   $self->{'READ_CHUNK_SIZE'} =
     $Mail::Mbox::MessageParser::Config{'read_chunk_size'};
 
@@ -79,6 +81,7 @@ sub reset
   $self->{'END_OF_EMAIL'} = 0;
 
   delete $self->{'SEARCH'};
+  $self->{'MATCH_RATE'} = 0;
 
   $self->SUPER::reset();
 }
@@ -141,9 +144,28 @@ sub read_next_email_matching
 
   until ($self->end_of_file())
   {
+    # Searching ahead pays off when it skips emails. Where most emails match,
+    # it can't skip any and only adds work, so then read and match each email
+    # as read_next_email() does. MATCH_RATE follows the share of recent emails
+    # that matched.
+    if ($self->{'MATCH_RATE'} >= 0.25)
+    {
+      $self->_find_next_email();
+      my $email = $self->_extract_email_and_finalize();
+      my $matched = $$email =~ $pattern ? 1 : 0;
+      $self->{'MATCH_RATE'} = 0.9 * $self->{'MATCH_RATE'} + 0.1 * $matched;
+      return $email if $matched;
+      next;
+    }
+
+    my $email_number = $self->{'email_number'};
+
     # This never reaches the end of the file: it stops at the start of an
     # email
     $self->_skip_emails_before_match($pattern);
+
+    $self->{'MATCH_RATE'} *= 0.9 ** ($self->{'email_number'} - $email_number)
+      if $self->{'email_number'} != $email_number;
 
     $self->_find_next_email();
 
@@ -160,6 +182,8 @@ sub read_next_email_matching
 
     if (defined $match && $match < $email_end)
     {
+      $self->{'MATCH_RATE'} = 0.9 * $self->{'MATCH_RATE'} + 0.1;
+
       my $email = $self->_extract_email_and_finalize();
 
       # A match that ends in the email doesn't need checking again
@@ -168,6 +192,7 @@ sub read_next_email_matching
     }
     else
     {
+      $self->{'MATCH_RATE'} *= 0.9;
       $self->_skip_email_and_finalize();
     }
   }
