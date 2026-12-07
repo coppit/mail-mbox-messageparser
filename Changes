@@ -24,6 +24,10 @@ Revision history for Mail-Mbox-MessageParser
   - A message that says it is multipart but has no parts no longer swallows the
     emails after it when a later email uses the same boundary. Thanks to Paul
     Sokolovsky for the report. https://rt.cpan.org/Ticket/Display.html?id=19817
+  - Test that reading the test mailboxes gives no warnings. The grep
+    implementation, which gave thousands of warnings during the tests, has
+    been disabled since 1.5002. Thanks to Robert Rothenberg for the report.
+    https://rt.cpan.org/Ticket/Display.html?id=13134
   - Rename CHANGES to Changes in the standard format, with an author test to
     keep it that way
   - Release from CI: pushing a version tag tests, builds and, after approval,
