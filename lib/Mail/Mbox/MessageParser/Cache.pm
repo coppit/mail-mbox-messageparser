@@ -66,6 +66,8 @@ sub reset
 
   $self->SUPER::reset();
 
+  delete $self->{'CACHE_BUFFER'};
+
   # If we're in the middle of parsing this file, we need to reset the cache
   _INITIALIZE_ENTRY($self->{'file_name'});
 }
@@ -110,73 +112,143 @@ sub read_next_email_matching
         _ENTRY_STILL_VALID($self->{'file_name'});
 
     my $emails = $_CACHE->{$self->{'file_name'}}{'emails'};
-    my $first = $self->{'email_number'};
+    my $number = $self->{'email_number'};
 
-    # Let read_next_email() deal with an email it would complain about
-    unless ($emails->[$first]{'validated'})
+    unless (defined $self->{'CACHE_BUFFER'})
     {
-      my $email = $self->read_next_email();
-      return $email if defined $email && $$email =~ $pattern;
+      # Let read_next_email() deal with an email it would complain about
+      unless ($emails->[$number]{'validated'})
+      {
+        my $email = $self->read_next_email();
+        return $email if defined $email && $$email =~ $pattern;
+        next;
+      }
+
+      $self->_fill_cache_buffer($emails, $block_size);
+    }
+
+    my $buffer = \$self->{'CACHE_BUFFER'};
+    my $buffer_start = $self->{'CACHE_BUFFER_OFFSET'};
+    my $last = $self->{'CACHE_BUFFER_LAST'};
+
+    pos($$buffer) = $self->{'CACHE_BUFFER_POSITION'};
+
+    unless ($$buffer =~ m/$pattern/g)
+    {
+      # No match in the rest of the buffer
+      $self->{'email_number'} = $last + 1;
+      delete $self->{'CACHE_BUFFER'};
       next;
     }
 
-    my $block_start = $emails->[$first]{'offset'};
-    my $last = $first;
-    $last++ while $last + 1 <= $#$emails &&
-      $emails->[$last + 1]{'validated'} &&
-      $emails->[$last + 1]{'offset'} + $emails->[$last + 1]{'length'} -
-        $block_start <= $block_size;
+    my $match_start = $-[0];
+    my $match_end = $+[0];
 
-    my $block_length =
-      $emails->[$last]{'offset'} + $emails->[$last]{'length'} - $block_start;
+    $number++ while $number < $last &&
+      $emails->[$number + 1]{'offset'} - $buffer_start <= $match_start;
 
-    my $block = '';
-    while (length($block) < $block_length)
-    {
-      read($self->{'file_handle'}, $block, $block_length - length($block),
-        length($block)) or last;
-    }
+    my $email_start = $emails->[$number]{'offset'} - $buffer_start;
+    my $email_end = $email_start + $emails->[$number]{'length'};
 
-    my $number = $first;
+    my $email = substr($$buffer, $email_start, $email_end - $email_start);
 
-    while ($block =~ m/$pattern/g)
-    {
-      my $match_start = $-[0];
-      my $match_end = $+[0];
+    $self->{'CACHE_BUFFER_POSITION'} = $email_end;
+    delete $self->{'CACHE_BUFFER'} if $email_end >= length($$buffer);
 
-      $number++ while $number < $last &&
-        $emails->[$number + 1]{'offset'} - $block_start <= $match_start;
+    $self->{'email_number'} = $number + 1;
 
-      my $email_start = $emails->[$number]{'offset'} - $block_start;
-      my $email_end = $email_start + $emails->[$number]{'length'};
+    # A match that ends in the email doesn't need checking again
+    next unless $match_end <= $email_end || $email =~ $pattern;
 
-      my $email = substr($block, $email_start, $email_end - $email_start);
+    $self->{'email_line_number'} = $emails->[$number]{'line_number'};
+    $self->{'email_offset'} = $emails->[$number]{'offset'};
+    $self->{'email_length'} = $emails->[$number]{'length'};
 
-      # A match that ends in the email doesn't need checking again
-      if ($match_end <= $email_end || $email =~ $pattern)
-      {
-        # Put back what follows the email, for the next read
-        $self->{'file_handle'}->ungets(substr($block, $email_end))
-          if $email_end < length($block);
-
-        $self->{'email_line_number'} = $emails->[$number]{'line_number'};
-        $self->{'email_offset'} = $emails->[$number]{'offset'};
-        $self->{'email_length'} = $emails->[$number]{'length'};
-        $self->{'email_number'} = $number + 1;
-
-        return \$email;
-      }
-
-      # Keep looking after this email
-      pos($block) = $email_end;
-      $number++;
-      last if $number > $last;
-    }
-
-    $self->{'email_number'} = $last + 1;
+    return \$email;
   }
 
   return undef; ## no critic (ProhibitExplicitReturnUndef)
+}
+
+#-------------------------------------------------------------------------------
+
+# Reads whole emails, starting with the next one, up to $block_size bytes or
+# one email, whichever is more
+sub _fill_cache_buffer
+{
+  my $self = shift;
+  my $emails = shift;
+  my $block_size = shift;
+
+  my $first = $self->{'email_number'};
+  my $block_start = $emails->[$first]{'offset'};
+
+  my $last = $first;
+  $last++ while $last + 1 <= $#$emails &&
+    $emails->[$last + 1]{'validated'} &&
+    $emails->[$last + 1]{'offset'} + $emails->[$last + 1]{'length'} -
+      $block_start <= $block_size;
+
+  my $block_length =
+    $emails->[$last]{'offset'} + $emails->[$last]{'length'} - $block_start;
+
+  my $block = '';
+  while (length($block) < $block_length)
+  {
+    read($self->{'file_handle'}, $block, $block_length - length($block),
+      length($block)) or last;
+  }
+
+  @$self{qw(CACHE_BUFFER CACHE_BUFFER_POSITION CACHE_BUFFER_OFFSET
+    CACHE_BUFFER_LAST)} = ($block, 0, $block_start, $last);
+
+  return;
+}
+
+#-------------------------------------------------------------------------------
+
+# Returns up to $length bytes of what read_next_email_matching() read ahead
+sub _take_from_cache_buffer
+{
+  my $self = shift;
+  my $length = shift;
+
+  return '' unless defined $self->{'CACHE_BUFFER'};
+
+  my $data = substr($self->{'CACHE_BUFFER'},
+    $self->{'CACHE_BUFFER_POSITION'}, $length);
+
+  $self->{'CACHE_BUFFER_POSITION'} += length($data);
+
+  delete $self->{'CACHE_BUFFER'}
+    if $self->{'CACHE_BUFFER_POSITION'} >= length($self->{'CACHE_BUFFER'});
+
+  return $data;
+}
+
+#-------------------------------------------------------------------------------
+
+sub _unread_cache_buffer
+{
+  my $self = shift;
+
+  return unless defined $self->{'CACHE_BUFFER'};
+
+  $self->{'file_handle'}->ungets(
+    substr($self->{'CACHE_BUFFER'}, $self->{'CACHE_BUFFER_POSITION'}));
+
+  delete $self->{'CACHE_BUFFER'};
+}
+
+#-------------------------------------------------------------------------------
+
+sub end_of_file
+{
+  my $self = shift;
+
+  return 0 if defined $self->{'CACHE_BUFFER'};
+
+  return $self->SUPER::end_of_file();
 }
 
 #-------------------------------------------------------------------------------
@@ -204,6 +276,9 @@ sub read_next_email
     # Invalidate the remaining data
     $#{ $_CACHE->{$self->{'file_name'}}{'emails'} } = $self->{'email_number'};
 
+    # Give back what read_next_email_matching() read ahead
+    $self->_unread_cache_buffer();
+
     bless ($self, 'Mail::Mbox::MessageParser::Perl');
 
     return $self->read_next_email();
@@ -221,12 +296,14 @@ sub read_next_email
   $self->{'email_length'} =
     $_CACHE->{$self->{'file_name'}}{'emails'}[$self->{'email_number'}]{'length'};
 
+  $email = $self->_take_from_cache_buffer($self->{'email_length'});
+
   {
     my $total_amount_read = length($email);
-    do {
+    while ($total_amount_read != $self->{'email_length'}) {
       $total_amount_read += read($self->{'file_handle'}, $email,
         $self->{'email_length'}-$total_amount_read, $total_amount_read);
-    } while ($total_amount_read != $self->{'email_length'});
+    }
   }
 
   unless ($_CACHE->{$self->{'file_name'}}{'emails'}[$self->{'email_number'}]{'validated'}) {
@@ -351,6 +428,8 @@ the opened file handle to the mailbox. Both arguments are required.
 
 Returns a reference to a Mail::Mbox::MessageParser object, or a string
 describing the error.
+
+=item end_of_file()
 
 =item reset()
 
