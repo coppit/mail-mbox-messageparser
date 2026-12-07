@@ -1,6 +1,15 @@
 Revision history for Mail-Mbox-MessageParser
 
 1.5201  Not Released
+  - A multipart message without a closing boundary now ends at the next
+    email. Before, the search for the closing boundary read the rest of the
+    mailbox into memory, which stalled on very large mailboxes (perls before
+    5.20 can't search more than 2 GB, so it could loop forever), and a
+    later email with the same boundary took all the emails in between as part
+    of this one. A part can still hold "From " lines, as long as one of the
+    message's boundary lines comes within 1 MB of the first one (set
+    $Mail::Mbox::MessageParser::Config{'max_multipart_lookahead'} to change
+    this). Thanks to Dan for the report.
   - Fix emails being merged in a mailbox with dos line endings when a read
     chunk ended between the "\r" and the "\n" of the line ending before a
     header's blank line.

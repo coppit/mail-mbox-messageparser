@@ -62,6 +62,7 @@ t/speed.pl
 t/stdin_compressed.t
 t/stdin_uncompressed.t
 t/undef_return_value.t
+t/unterminated_multipart.t
 t/xz.t
 't/mailboxes/mailbox with space.txt'
 't/mailboxes/mailbox with space.txt.gz'

@@ -308,14 +308,123 @@ sub _read_email_parts
     return 1;
   }
 
-  # RFC 1521 says the boundary can be no longer than 70 characters. Back up a
-  # little more than that. Unlike _read_rest_of_email() we don't have to
-  # worry about infinite loops here since the pattern is designed to not
-  # match falsely.
-  $self->_read_until_match(qr/^--\Q$boundary\E--$endline/m,76)
-    or return 0;
+  # RFC 2046 says the closing boundary ends the message, but some messages
+  # don't have one. Searching for it on through the rest of the mailbox would
+  # read the whole mailbox into memory, and a later email with the same
+  # boundary would swallow all the emails in between. So stop at a "From "
+  # line after a blank line, unless one of this message's boundary lines
+  # comes before the next such "From " line. That way a part can still hold
+  # an unescaped "From " line, such as a forwarded message.
+  return $self->_read_to_closing_boundary($boundary);
+}
 
-  return 1;
+#-------------------------------------------------------------------------------
+
+# Searches from the opening boundary line, which the search position is at.
+# Returns 1 with the search position at the closing boundary line, or at the
+# blank line before the next email if the message has no closing boundary.
+# Returns 0 if neither is found before the end of the mailbox.
+sub _read_to_closing_boundary
+{
+  my $self = shift;
+  my $boundary = shift;
+
+  my $endline = $self->{'endline'};
+  my $endline_length = length($endline);
+
+  # Finds this message's boundary lines, and blank lines followed by what may
+  # be a "From " line. Each match starts at the end of the line before it.
+  # Starting with a plain string keeps this search fast.
+  my $pattern = qr/$endline(?:--\Q$boundary\E(--)?[ \t]*$endline|$endline(?=From ))/;
+  my $from_pattern =
+    _compiled_pattern($Mail::Mbox::MessageParser::Config{'from_pattern'});
+  my $lookahead =
+    $Mail::Mbox::MessageParser::Config{'max_multipart_lookahead'};
+
+  # The blank line before the first "From " line after the last boundary line
+  my $possible_next_email;
+  my $search_position = pos($self->{'READ_BUFFER'});
+
+  while (1)
+  {
+    pos($self->{'READ_BUFFER'}) = $search_position;
+
+    while ($self->{'READ_BUFFER'} =~ m/$pattern/g)
+    {
+      my $match_start = $-[0] + $endline_length;
+      my $match_end = $+[0];
+
+      # A boundary line
+      if ($match_end - $match_start > $endline_length)
+      {
+        if (defined $1)
+        {
+          pos($self->{'READ_BUFFER'}) = $match_start;
+          return 1;
+        }
+
+        # Any "From " line before it was inside a part.
+        undef $possible_next_email;
+        $search_position = $match_end - $endline_length;
+        pos($self->{'READ_BUFFER'}) = $search_position;
+        next;
+      }
+
+      # A blank line. Check the line after it once all of it has been read.
+      if (index($self->{'READ_BUFFER'}, "\n", $match_end) == -1)
+      {
+        $search_position = $-[0];
+        last;
+      }
+
+      $search_position = $match_end;
+      pos($self->{'READ_BUFFER'}) = $match_end;
+      my $is_from_line = $self->{'READ_BUFFER'} =~ m/\G$from_pattern/g;
+      pos($self->{'READ_BUFFER'}) = $match_end;
+      next unless $is_from_line;
+
+      if (!defined $possible_next_email)
+      {
+        $possible_next_email = $match_start;
+        next;
+      }
+
+      # A part can hold a whole mailbox, with more than one "From " line. But
+      # if none of this message's boundary lines has come for a while, the
+      # message has no closing boundary, and ends at the first "From " line.
+      if ($match_start - $possible_next_email > $lookahead)
+      {
+        _dprint "Inconsistent multi-part message. Could not find ending for " .
+          "boundary \"$boundary\"";
+        pos($self->{'READ_BUFFER'}) = $possible_next_email;
+        return 1;
+      }
+    }
+
+    # Search again from the end of the third to last line of the old data. A
+    # match that starts earlier had all the lines it needs in the old data.
+    my $old_length = length($self->{'READ_BUFFER'});
+    my $restart = $old_length;
+    for (1..3)
+    {
+      $restart = rindex($self->{'READ_BUFFER'}, "\n", $restart - 1);
+      last if $restart <= 0;
+    }
+    $restart -= $endline_length - 1;
+    $search_position = $restart if $restart > $search_position;
+
+    pos($self->{'READ_BUFFER'}) = $old_length;
+
+    unless ($self->_read_chunk())
+    {
+      $self->{'END_OF_EMAIL'} = length($self->{'READ_BUFFER'});
+
+      return 0 unless defined $possible_next_email;
+
+      pos($self->{'READ_BUFFER'}) = $possible_next_email;
+      return 1;
+    }
+  }
 }
 
 #-------------------------------------------------------------------------------
