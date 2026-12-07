@@ -18,10 +18,9 @@ our ($_DEBUG, @ISA);
 sub _dprint;
 
 # Returns the compiled pattern for a regex source, compiling it the first
-# time only. Building a pattern with qr// compiles it, so doing that for every
-# email took a large share of the parsing time. The cache is keyed by source,
-# so each line ending gets its own pattern, and a changed from_pattern in the
-# config is compiled anew.
+# time only for efficiency. The cache is keyed by source, so each line ending
+# gets its own pattern, and a changed from_pattern in the config is compiled
+# anew.
 {
   my %compiled_patterns;
 
