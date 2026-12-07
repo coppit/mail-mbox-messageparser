@@ -1,7 +1,7 @@
 #!/usr/bin/perl
 
-# A "From " line that starts just before the end of a read chunk (20000
-# bytes by default) and ends after it must still start a new email.
+# A "From " line that starts just before the end of a read chunk and ends
+# after it must still start a new email.
 # https://rt.cpan.org/Ticket/Display.html?id=130862
 
 use strict;
@@ -13,6 +13,8 @@ use lib 't';
 use Test::Utils;
 use Mail::Mbox::MessageParser;
 
+my $chunk_size = $Mail::Mbox::MessageParser::Config{'read_chunk_size'};
+
 my @cases;
 foreach my $endline ("\n", "\r\n")
 {
@@ -20,7 +22,7 @@ foreach my $endline ("\n", "\r\n")
   {
     foreach my $from_length (60, 150, 400)
     {
-      foreach my $start (19900, 19950, 19990, 19999, 20000, 20001)
+      foreach my $start (map { $chunk_size + $_ } -100, -50, -10, -1, 0, 1)
       {
         push @cases, [$endline, $leading_email, $from_length, $start];
       }

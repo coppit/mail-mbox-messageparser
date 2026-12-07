@@ -31,6 +31,9 @@ Revision history for Mail-Mbox-MessageParser
   - Fix the Perl implementation slowing down badly on an email with a very
     long line. It searched the whole line again after every 20000 byte read
     chunk, so a 64 MB line took 10 seconds instead of a tenth of a second.
+  - Parse mailboxes of small emails about 40% faster. The Perl implementation
+    compiled its search patterns again for every email; it now compiles them
+    once. It also reads 64 KB at a time instead of 20000 bytes.
   - Rename CHANGES to Changes in the standard format, with an author test to
     keep it that way
   - Release from CI: pushing a version tag tests, builds and, after approval,

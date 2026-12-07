@@ -14,6 +14,7 @@ use Test::Utils;
 use Mail::Mbox::MessageParser;
 
 my $line_length = 2_000_000;
+my $chunk_size = $Mail::Mbox::MessageParser::Config{'read_chunk_size'};
 
 my @cases;
 foreach my $endline ("\n", "\r\n")
@@ -74,8 +75,9 @@ foreach my $case (@cases)
 
   is_deeply(\@read, \@emails, "$name: emails");
 
-  # Reading 20000 bytes at a time would take about 100 chunks
-  cmp_ok($chunks_read, '<', 30, "$name: chunks read");
+  # Reading one chunk at a time would take $line_length / $chunk_size chunks
+  cmp_ok($chunks_read, '<', $line_length / $chunk_size / 2,
+    "$name: chunks read");
 }
 
 # ---------------------------------------------------------------------------
