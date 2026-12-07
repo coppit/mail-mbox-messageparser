@@ -17,6 +17,22 @@ our ($_DEBUG, @ISA);
 *_dprint = \&Mail::Mbox::MessageParser::_dprint;
 sub _dprint;
 
+# Compiled patterns, made once. Building a pattern with qr// compiles it, so
+# doing that for every email took a large share of the parsing time.
+my (%FROM_PATTERN, %BLANK_LINE_PATTERN);
+
+sub _from_pattern
+{
+  my $pattern = $Mail::Mbox::MessageParser::Config{'from_pattern'};
+  return $FROM_PATTERN{$pattern} ||= qr/$pattern/m;
+}
+
+sub _blank_line_pattern
+{
+  my $endline = shift;
+  return $BLANK_LINE_PATTERN{$endline} ||= qr/$endline$endline/m;
+}
+
 #-------------------------------------------------------------------------------
 
 sub new
@@ -89,8 +105,7 @@ sub _read_prologue
 
   _dprint "Reading mailbox prologue using Perl";
 
-  $self->_read_until_match(
-    qr/$Mail::Mbox::MessageParser::Config{'from_pattern'}/m,0);
+  $self->_read_until_match(_from_pattern(),0);
 
   my $start_of_email = pos($self->{'READ_BUFFER'});
   $self->{'prologue'} = substr($self->{'READ_BUFFER'}, 0, $start_of_email);
@@ -165,12 +180,12 @@ sub _read_rest_of_email
   my $self = shift;
 
   my $previous_backup;
+  my $from_pattern = _from_pattern();
 
   # Look for the start of the next email
   while (1)
   {
-    while ($self->{'READ_BUFFER'} =~
-      m/$Mail::Mbox::MessageParser::Config{'from_pattern'}/mg)
+    while ($self->{'READ_BUFFER'} =~ m/$from_pattern/g)
     {
       $self->{'END_OF_EMAIL'} = pos($self->{'READ_BUFFER'}) - length($1);
 
@@ -229,8 +244,7 @@ sub _read_rest_of_email
       $previous_backup = $backup_amount;
     }
 
-    unless ($self->_read_until_match(
-      qr/$Mail::Mbox::MessageParser::Config{'from_pattern'}/m,$backup_amount))
+    unless ($self->_read_until_match($from_pattern,$backup_amount))
      {
       $self->{'END_OF_EMAIL'} = length($self->{'READ_BUFFER'});
       return;
@@ -331,7 +345,7 @@ sub _read_header
 {
   my $self = shift;
 
-  $self->_read_until_match(qr/$self->{'endline'}$self->{'endline'}/m,0)
+  $self->_read_until_match(_blank_line_pattern($self->{'endline'}),0)
     or return 0;
 
   $self->{'START_OF_BODY'} =
@@ -361,9 +375,11 @@ sub _read_until_match
 
   while (1)
   {
-    if ($self->{'READ_BUFFER'} =~ m/($pattern)/mg)
+    # Use the pattern as it is. Wrapping it in more parentheses would make a
+    # new pattern, and perl would compile it again on every call.
+    if ($self->{'READ_BUFFER'} =~ m/$pattern/g)
     {
-      pos($self->{'READ_BUFFER'}) -= length($1);
+      pos($self->{'READ_BUFFER'}) = $-[0];
       return 1;
     }
 

@@ -45,7 +45,7 @@ sub _find_program
 
   'max_testchar_buffer_size' => 1048576,
 
-  'read_chunk_size' => 20000,
+  'read_chunk_size' => 65536,
 
   'from_pattern' => q/(?mx)^
     (From\s
