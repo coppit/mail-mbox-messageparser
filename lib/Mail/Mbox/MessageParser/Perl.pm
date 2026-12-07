@@ -17,20 +17,19 @@ our ($_DEBUG, @ISA);
 *_dprint = \&Mail::Mbox::MessageParser::_dprint;
 sub _dprint;
 
-# Compiled patterns, made once. Building a pattern with qr// compiles it, so
-# doing that for every email took a large share of the parsing time.
-my (%FROM_PATTERN, %BLANK_LINE_PATTERN);
-
-sub _from_pattern
+# Returns the compiled pattern for a regex source, compiling it the first
+# time only. Building a pattern with qr// compiles it, so doing that for every
+# email took a large share of the parsing time. The cache is keyed by source,
+# so each line ending gets its own pattern, and a changed from_pattern in the
+# config is compiled anew.
 {
-  my $pattern = $Mail::Mbox::MessageParser::Config{'from_pattern'};
-  return $FROM_PATTERN{$pattern} ||= qr/$pattern/m;
-}
+  my %compiled_patterns;
 
-sub _blank_line_pattern
-{
-  my $endline = shift;
-  return $BLANK_LINE_PATTERN{$endline} ||= qr/$endline$endline/m;
+  sub _compiled_pattern
+  {
+    my $source = shift;
+    return $compiled_patterns{$source} ||= qr/$source/m;
+  }
 }
 
 #-------------------------------------------------------------------------------
@@ -105,7 +104,8 @@ sub _read_prologue
 
   _dprint "Reading mailbox prologue using Perl";
 
-  $self->_read_until_match(_from_pattern(),0);
+  $self->_read_until_match(
+    _compiled_pattern($Mail::Mbox::MessageParser::Config{'from_pattern'}),0);
 
   my $start_of_email = pos($self->{'READ_BUFFER'});
   $self->{'prologue'} = substr($self->{'READ_BUFFER'}, 0, $start_of_email);
@@ -180,7 +180,8 @@ sub _read_rest_of_email
   my $self = shift;
 
   my $previous_backup;
-  my $from_pattern = _from_pattern();
+  my $from_pattern =
+    _compiled_pattern($Mail::Mbox::MessageParser::Config{'from_pattern'});
 
   # Look for the start of the next email
   while (1)
@@ -345,7 +346,8 @@ sub _read_header
 {
   my $self = shift;
 
-  $self->_read_until_match(_blank_line_pattern($self->{'endline'}),0)
+  $self->_read_until_match(
+    _compiled_pattern($self->{'endline'} x 2),0)
     or return 0;
 
   $self->{'START_OF_BODY'} =
