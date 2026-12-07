@@ -59,6 +59,11 @@ $programs{'grep'} = undef;
 
   'read_chunk_size' => 65536,
 
+  # How far past a "From " line to look for more boundary lines of a
+  # multipart message, before deciding that the message has no closing
+  # boundary and ends at that "From " line
+  'max_multipart_lookahead' => 1048576,
+
   'from_pattern' => q/(?mx)^
     (From\s
       # Skip names, months, days

@@ -23,6 +23,7 @@ t/Test/Utils.pm
 t/appended_mailbox.t
 t/bzip2.t
 t/chunk_boundary.t
+t/dos_chunk_boundary.t
 t/endline.t
 t/filehandle_compressed.t
 t/filehandle_noncompressed.t
@@ -61,6 +62,7 @@ t/speed.pl
 t/stdin_compressed.t
 t/stdin_uncompressed.t
 t/undef_return_value.t
+t/unterminated_multipart.t
 t/xz.t
 't/mailboxes/mailbox with space.txt'
 't/mailboxes/mailbox with space.txt.gz'
