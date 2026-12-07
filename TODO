@@ -6,8 +6,6 @@
 - The above 3 issues were observed while investigating an email from
   Pali Rohár <pali.rohar@gmail.com>
 
-- thousands of warnings during tests
-  https://rt.cpan.org/Ticket/Display.html?id=13134
 - Add compression support to grep
 - Add random access (email Tassilo von Parseval
   <tassilo.parseval@post.rwth-aachen.de>)
