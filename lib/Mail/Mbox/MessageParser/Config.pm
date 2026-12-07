@@ -24,7 +24,10 @@ sub _find_program
     return $ENV{$variable} eq '' ? undef : $ENV{$variable};
   }
 
-  return IPC::Cmd::can_run($name);
+  # Older versions of IPC::Cmd return an empty string, not undef, when the
+  # program isn't found
+  my $path = IPC::Cmd::can_run($name);
+  return defined $path && $path ne '' ? $path : undef;
 }
 
 %Mail::Mbox::MessageParser::Config = (
