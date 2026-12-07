@@ -1,5 +1,10 @@
 Revision history for Mail-Mbox-MessageParser
 
+1.5201  Not Released
+  - Fix emails being merged in a mailbox with dos line endings when a read
+    chunk ended between the "\r" and the "\n" of the line ending before a
+    header's blank line.
+
 1.5200  2026-12-07
   - Fix minimum perl version
   - Switch the build from Module::Install to plain ExtUtils::MakeMaker. The

@@ -23,6 +23,7 @@ t/Test/Utils.pm
 t/appended_mailbox.t
 t/bzip2.t
 t/chunk_boundary.t
+t/dos_chunk_boundary.t
 t/endline.t
 t/filehandle_compressed.t
 t/filehandle_noncompressed.t

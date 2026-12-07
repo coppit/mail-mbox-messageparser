@@ -384,17 +384,18 @@ sub _read_until_match
       return 1;
     }
 
-    # Search again from the last newline before the new data, so that a
+    # Search again from the last line ending before the new data, so that a
     # match that starts in the old data and ends in the new data is found.
-    # The patterns are anchored at the start of a line or begin with a
-    # newline, so the last line of the old data is the most that can hold
-    # the start of a match, however long that line is. Back up at least
-    # $backup characters, as before.
+    # The patterns are anchored at the start of a line or begin with a line
+    # ending, so the last line of the old data is the most that can hold
+    # the start of a match, however long that line is. A dos line ending
+    # starts with the "\r" before the newline. Back up at least $backup
+    # characters, as before.
     my $old_length = length($self->{'READ_BUFFER'});
     my $search_start = $old_length - $backup;
     my $last_newline = rindex($self->{'READ_BUFFER'}, "\n", $old_length - 1);
-    $search_start = $last_newline
-      if $last_newline >= 0 && $last_newline < $search_start;
+    $search_start = $last_newline - 1
+      if $last_newline >= 0 && $last_newline - 1 < $search_start;
     $search_start = 0 if $search_start < 0 || $last_newline < 0;
 
     # Read at least as much new data as we will search again. Otherwise a
