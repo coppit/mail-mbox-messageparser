@@ -4,7 +4,7 @@ use 5.008001;
 use strict;
 use warnings;
 
-our $VERSION = '0.0103';
+our $VERSION = '0.0104';
 our %Config;
 
 # The environment as it was when the module was loaded. Programs are looked
