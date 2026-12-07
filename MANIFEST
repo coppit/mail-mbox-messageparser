@@ -50,6 +50,7 @@ t/mailboxes/malformed.txt
 t/mailboxes/newlines_at_beginning.txt
 t/mailboxes/separators1.sep
 t/mailboxes/separators2.sep
+t/no_warnings.t
 t/number.t
 t/offset.t
 t/prologue.t
