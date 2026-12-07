@@ -1111,8 +1111,9 @@ mailbox, or undef at the end of the file.
 
 =head1 EXTERNAL PROGRAMS
 
-To read compressed mailboxes, the module runs bzip2, gzip, lzip or xz. When
-the module is loaded, it looks for each one in the PATH.
+To read compressed mailboxes, the module runs bzip2, gzip, lzip or xz. The
+first time it needs one, it looks for it in the PATH as it was when the module
+was loaded.
 
 To use a specific program instead, or to protect a privileged script from
 whatever else is in its PATH, set the matching environment variable to the
@@ -1124,7 +1125,8 @@ program. For example:
   use Mail::Mbox::MessageParser;
 
 The locations in use are in
-C<$Mail::Mbox::MessageParser::Config{'programs'}>.
+C<$Mail::Mbox::MessageParser::Config{'programs'}>. Reading an entry looks for
+that program if it hasn't been looked for yet.
 
 
 =head1 BUGS
