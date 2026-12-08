@@ -172,14 +172,31 @@ sub _READ_CACHE
   # Unserialize using Storable
   local $@;
 
-  eval { $_CACHE = retrieve($_CACHE_OPTIONS{'file_name'}) };
+  my $data;
+  eval { $data = retrieve($_CACHE_OPTIONS{'file_name'}) };
 
   if ($@)
   {
     $_CACHE = {};
     _dprint "Invalid cache detected, and will be ignored.";
     _dprint "Message from Storable module: \"$@\"";
+    return;
   }
+
+  # Each release of the module starts with a new cache, in case it parses
+  # some mailboxes differently than the release that made the cache.
+  unless (ref $data eq 'HASH' && defined $data->{'module_version'} &&
+    !ref $data->{'module_version'} &&
+    $data->{'module_version'} eq $Mail::Mbox::MessageParser::VERSION &&
+    ref $data->{'mailboxes'} eq 'HASH')
+  {
+    $_CACHE = {};
+    _dprint "Cache was made by a different version of " .
+      "Mail::Mbox::MessageParser, and will be ignored.";
+    return;
+  }
+
+  $_CACHE = $data->{'mailboxes'};
 }
 
 #-------------------------------------------------------------------------------
@@ -218,11 +235,12 @@ sub WRITE_CACHE
   my $oldmask = umask(077);
 
   # Serialize using Storable
-  store($_CACHE, $_CACHE_OPTIONS{'file_name'});
+  store({
+      'module_version' => $Mail::Mbox::MessageParser::VERSION,
+      'mailboxes' => $_CACHE,
+    }, $_CACHE_OPTIONS{'file_name'});
 
   umask($oldmask);
-
-  $_CACHE->{$_CACHE_OPTIONS{'file_name'}}{'modified'} = 0;
 }
 
 #-------------------------------------------------------------------------------

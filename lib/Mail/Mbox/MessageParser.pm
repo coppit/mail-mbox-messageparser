@@ -1013,6 +1013,9 @@ Mail::Box.
 Call this function once to set up the cache before creating any parsers. You
 must provide the location to the cache file. There is no default value.
 
+A cache made by a different version of this module is ignored, and replaced
+when the program exits.
+
 =item new(...)
 
   new( { 'file_name' => <mailbox file name>,

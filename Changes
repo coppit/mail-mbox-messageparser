@@ -1,5 +1,9 @@
 Revision history for Mail-Mbox-MessageParser
 
+1.5300  Not Released
+  - Ignore a cache made by a different version of the module, so that a fix
+    to the parsing isn't hidden by an old cache.
+
 1.5201  2026-12-07
   - A multipart message without a closing boundary now ends at the next
     email. Before, the search for the closing boundary read the rest of the
