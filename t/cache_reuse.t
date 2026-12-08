@@ -104,7 +104,7 @@ sub TestMailbox
     my $result = Parse($mailbox_filename, 1);
     is($result->{'implementation'}, 'Cache', 'Appended mailbox uses the cache');
     is_deeply($result->{'emails'}, $expected->{'emails'}, 'Emails of the appended mailbox are right');
-    is($Mail::Mbox::MessageParser::MetaInfo::UPDATING_CACHE, 0, 'Cache is complete');
+    ok(-f Mail::Mbox::MessageParser::MetaInfo::_CACHE_FILE($mailbox_filename), 'Cache is written at the end of the mailbox');
 
     ReloadCache();
 
@@ -235,6 +235,7 @@ sub TestMailbox
 
   {
     # Same for the last email, which must end at the end of the mailbox
+    Mail::Mbox::MessageParser::MetaInfo::_READ_ENTRY($mailbox_filename);
     $Mail::Mbox::MessageParser::MetaInfo::_CACHE->{$mailbox_filename}{'emails'}[-1]{'length'}--;
 
     my $result = Parse($mailbox_filename, 1);

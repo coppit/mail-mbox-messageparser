@@ -15,6 +15,12 @@ Revision history for Mail-Mbox-MessageParser
     run reads and writes only the cache of the mailboxes it uses. Pass the
     directory to SETUP_CACHE as "directory". A program that passes a cache
     file name ("file_name") gets a warning and no caching.
+  - Write a mailbox's cache file as soon as the mailbox has been read to the
+    end, and drop its entry from memory. Before, the cache of every mailbox
+    stayed in memory until the program exited, and an interrupted run cached
+    nothing.
+  - Remove $Mail::Mbox::MessageParser::UPDATING_CACHE. It was set while any
+    mailbox was being cached, which didn't say which one.
   - A folder reader that stops before the end of its mailbox no longer keeps
     the other mailboxes from using or updating their caches.
   - Parse multipart emails about 3 times faster. The read buffer kept every

@@ -9,7 +9,7 @@ use File::Spec;
 use Mail::Mbox::MessageParser;
 
 our $VERSION = '0.0201';
-our ($_DEBUG, @ISA, $_CACHE, %_CACHE_OPTIONS, $UPDATING_CACHE);
+our ($_DEBUG, @ISA, $_CACHE, %_CACHE_OPTIONS);
 
 @ISA = qw( Exporter );
 
@@ -20,8 +20,10 @@ sub _dprint;
 # The class-wide cache: an entry for each mailbox, keyed by the mailbox's file
 # name. Each mailbox's entry is kept in its own file in the cache directory.
 # An entry is read when a folder reader that uses caching is created for the
-# mailbox, and written when a different cache directory is set up, or when
-# the program exits.
+# mailbox. It is written, and dropped from memory, once the mailbox has been
+# read to the end, so that searching thousands of mailboxes doesn't keep all
+# of their entries in memory. Entries left over are written when a different
+# cache directory is set up, or when the program exits.
 #
 # Besides what is written to the file (size, time_stamp and emails), an entry
 # in memory has "modified", set when it needs to be written, and "updating",
@@ -29,11 +31,6 @@ sub _dprint;
 $_CACHE = {};
 
 %_CACHE_OPTIONS = ();
-
-# True if the last mailbox that a folder reader was created for had no usable
-# cache entry. Kept for programs that look at it; the module itself uses each
-# entry's "updating".
-$UPDATING_CACHE = 0;
 
 # The mailboxes whose cache files have been read
 my %_ENTRY_READ;
@@ -61,8 +58,8 @@ sub SETUP_CACHE
 {
   my $cache_options = shift;
 
-  # TODO: Around December 2031, drop this support for programs written for
-  # versions before 1.5300, which kept the cache in one file.
+  # Programs written for versions before 1.5300 pass the file that held the
+  # whole cache
   if (!defined $cache_options->{'directory'} &&
     defined $cache_options->{'file_name'})
   {
@@ -266,8 +263,6 @@ sub _INITIALIZE_ENTRY
     _RESET_ENTRY($file_name, $size, $time_stamp);
     $_CACHE->{$file_name}{'updating'} = 1;
   }
-
-  $UPDATING_CACHE = $_CACHE->{$file_name}{'updating'};
 }
 
 #-------------------------------------------------------------------------------
@@ -353,7 +348,20 @@ sub _FINISH_ENTRY
   $entry->{'updating'} = 0;
   $entry->{'modified'} = 1;
 
-  $UPDATING_CACHE = 0;
+  _WRITE_ENTRY($file_name);
+  _FORGET_ENTRY($file_name);
+}
+
+#-------------------------------------------------------------------------------
+
+# Drops a mailbox's cache entry from memory. It is read from its file again if
+# it is needed.
+sub _FORGET_ENTRY
+{
+  my $file_name = shift;
+
+  delete $_CACHE->{$file_name};
+  delete $_ENTRY_READ{$file_name};
 }
 
 #-------------------------------------------------------------------------------
@@ -403,38 +411,46 @@ sub WRITE_CACHE
 
   return unless defined $_CACHE_OPTIONS{'directory'};
 
-  foreach my $file_name (keys %$_CACHE)
-  {
-    my $entry = $_CACHE->{$file_name};
+  _WRITE_ENTRY($_) foreach keys %$_CACHE;
+}
 
-    # An entry that is still being made would be missing emails
-    next unless $entry->{'modified'} && !$entry->{'updating'};
+#-------------------------------------------------------------------------------
 
-    _dprint "Writing cache entry for \"$file_name\"";
+# Writes a mailbox's cache entry to its file, if it was modified and is
+# complete
+sub _WRITE_ENTRY
+{
+  my $file_name = shift;
 
-    # The mail box cache may contain sensitive information, so protect it
-    # from prying eyes.
-    my $oldmask = umask(077);
+  my $entry = $_CACHE->{$file_name};
 
-    local $@;
-    eval {
-      store({
-          'module_version' => $Mail::Mbox::MessageParser::VERSION,
-          'file_name' => _ABSOLUTE_NAME($file_name),
-          'entry' => {
-            'size' => $entry->{'size'},
-            'time_stamp' => $entry->{'time_stamp'},
-            'emails' => $entry->{'emails'},
-          },
-        }, _CACHE_FILE($file_name));
-    };
+  # An entry that is still being made would be missing emails
+  return unless $entry->{'modified'} && !$entry->{'updating'};
 
-    umask($oldmask);
+  _dprint "Writing cache entry for \"$file_name\"";
 
-    _dprint "Couldn't write cache entry: $@" if $@;
+  # The mail box cache may contain sensitive information, so protect it
+  # from prying eyes.
+  my $oldmask = umask(077);
 
-    $entry->{'modified'} = 0;
-  }
+  local $@;
+  eval {
+    store({
+        'module_version' => $Mail::Mbox::MessageParser::VERSION,
+        'file_name' => _ABSOLUTE_NAME($file_name),
+        'entry' => {
+          'size' => $entry->{'size'},
+          'time_stamp' => $entry->{'time_stamp'},
+          'emails' => $entry->{'emails'},
+        },
+      }, _CACHE_FILE($file_name));
+  };
+
+  umask($oldmask);
+
+  _dprint "Couldn't write cache entry: $@" if $@;
+
+  $entry->{'modified'} = 0;
 }
 
 #-------------------------------------------------------------------------------

@@ -20,7 +20,7 @@ eval { require Storable; };
 
 plan skip_all => 'Storable not installed' unless defined $Storable::VERSION;
 
-plan tests => 18;
+plan tests => 22;
 
 my $mail = read_binary('t/mailboxes/mailarc-1.txt');
 
@@ -99,14 +99,48 @@ my $cache_directory = File::Temp::tempdir(CLEANUP => 1) . '/cache/directory';
   is(Parse($mailboxes[1]), 'Cache', 'Another mailbox still uses its cache');
   is(Parse($mailboxes[2]), 'Perl', 'A new mailbox is parsed');
 
+  ok(-f Mail::Mbox::MessageParser::MetaInfo::_CACHE_FILE($mailboxes[2]),
+    'The new mailbox is cached as soon as it is read');
+  ok(!exists $Mail::Mbox::MessageParser::MetaInfo::_CACHE->{$mailboxes[2]},
+    'The new mailbox is dropped from memory once it is cached');
+
   Mail::Mbox::MessageParser::MetaInfo::WRITE_CACHE();
 
-  ok(-f Mail::Mbox::MessageParser::MetaInfo::_CACHE_FILE($mailboxes[2]),
-    'The new mailbox is cached');
   ok(!-f Mail::Mbox::MessageParser::MetaInfo::_CACHE_FILE($mailboxes[0]),
     'The partly read mailbox is not cached');
 
   undef $stopped_reader;
+}
+
+# ---------------------------------------------------------------------------
+
+{
+  # Two cache readers of the same mailbox. The one that finishes first drops
+  # the entry from memory, and the other one must still read every email.
+  ReadCache();
+
+  my @readers = map {
+    Mail::Mbox::MessageParser->new({
+      'file_name' => $mailboxes[2],
+      'enable_cache' => 1,
+      'enable_grep' => 0,
+    })
+  } 1..2;
+
+  my $first_email = ${ $readers[1]->read_next_email() };
+
+  1 while defined $readers[0]->read_next_email();
+
+  ok(!exists $Mail::Mbox::MessageParser::MetaInfo::_CACHE->{$mailboxes[2]},
+    'A finished cache reader drops the entry from memory');
+
+  my $count = 1;
+  $count++ while defined $readers[1]->read_next_email();
+
+  is(ref $readers[1], 'Mail::Mbox::MessageParser::Cache',
+    'The other reader keeps using the cache');
+  is($count, $readers[0]->number(),
+    'The other reader reads every email');
 }
 
 # ---------------------------------------------------------------------------

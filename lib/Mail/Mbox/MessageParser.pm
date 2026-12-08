@@ -17,7 +17,7 @@ use Mail::Mbox::MessageParser::Grep;
 use Mail::Mbox::MessageParser::Cache;
 
 our $VERSION = '1.5201';
-our (@ISA, $_DEBUG, $_CACHE, $UPDATING_CACHE);
+our (@ISA, $_DEBUG, $_CACHE);
 
 @ISA = qw(Exporter);
 
@@ -30,7 +30,6 @@ $_DEBUG = 0;
 # written when a different cache is specified, or when the program exits, 
 *_CACHE = \$Mail::Mbox::MessageParser::MetaInfo::_CACHE;
 
-*UPDATING_CACHE = \$Mail::Mbox::MessageParser::MetaInfo::UPDATING_CACHE;
 *SETUP_CACHE = \&Mail::Mbox::MessageParser::MetaInfo::SETUP_CACHE;
 sub SETUP_CACHE;
 
