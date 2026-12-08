@@ -108,11 +108,21 @@ sub _INITIALIZE_ENTRY
       _dprint "Resetting cache entry for \"$file_name\"\n";
 
       # Reset the cache entry for this file
-      $_CACHE->{$file_name}{'size'} = $size;
-      $_CACHE->{$file_name}{'time_stamp'} = $time_stamp;
-      $_CACHE->{$file_name}{'emails'} = [];
-      $_CACHE->{$file_name}{'modified'} = 0;
+      _RESET_ENTRY($file_name, $size, $time_stamp);
     }
+  }
+  elsif (!$UPDATING_CACHE && exists $_CACHE->{$file_name} &&
+    _MAILBOX_GREW($file_name, $size))
+  {
+    _dprint "Mailbox \"$file_name\" grew. Using the cache for the emails " .
+      "that were already there";
+
+    # The Cache implementation reads the cached emails but the last, then
+    # hands off to the Perl implementation to read the last one again, along
+    # with the new data, and cache them. The new data may continue the last
+    # email (a blank line, or the rest of an email that was being written).
+    $_CACHE->{$file_name}{'size'} = $size;
+    $_CACHE->{$file_name}{'time_stamp'} = $time_stamp;
   }
   else
   {
@@ -126,13 +136,94 @@ sub _INITIALIZE_ENTRY
       _dprint "Cache is invalid: \"$file_name\" has not yet been parsed";
     }
 
-    $_CACHE->{$file_name}{'size'} = $size;
-    $_CACHE->{$file_name}{'time_stamp'} = $time_stamp;
-    $_CACHE->{$file_name}{'emails'} = [];
-    $_CACHE->{$file_name}{'modified'} = 0;
+    _RESET_ENTRY($file_name, $size, $time_stamp);
 
     $UPDATING_CACHE = 1;
   }
+}
+
+#-------------------------------------------------------------------------------
+
+sub _RESET_ENTRY
+{
+  my $file_name = shift;
+  my $size = shift;
+  my $time_stamp = shift;
+
+  $_CACHE->{$file_name} = {
+    'size' => $size,
+    'time_stamp' => $time_stamp,
+    'emails' => [],
+    'modified' => 0,
+  };
+}
+
+#-------------------------------------------------------------------------------
+
+# The number of bytes of the mailbox that the cached emails cover, or undef
+# if there are no cached emails.
+sub _CACHED_LENGTH
+{
+  my $file_name = shift;
+
+  my $emails = $_CACHE->{$file_name}{'emails'};
+
+  return undef unless defined $emails && @$emails && ## no critic (ProhibitExplicitReturnUndef)
+    defined $emails->[-1]{'offset'} && defined $emails->[-1]{'length'};
+
+  return $emails->[-1]{'offset'} + $emails->[-1]{'length'};
+}
+
+#-------------------------------------------------------------------------------
+
+# Returns true if the mailbox is bigger than the part that the cached emails
+# cover. If the mailbox was changed in some other way than by appending to it,
+# the Cache implementation will notice that a cached email no longer ends
+# where the next one starts.
+sub _MAILBOX_GREW
+{
+  my $file_name = shift;
+  my $size = shift;
+
+  my $cached_length = _CACHED_LENGTH($file_name);
+
+  return defined $cached_length && $size > $cached_length;
+}
+
+#-------------------------------------------------------------------------------
+
+# Called by the Perl implementation when it has read and cached the last email
+# of the mailbox.
+sub _FINISH_ENTRY
+{
+  my $file_name = shift;
+
+  my $entry = $_CACHE->{$file_name};
+
+  my @stat = stat $file_name;
+  my $cached_length = _CACHED_LENGTH($file_name);
+
+  # The mailbox could have grown while it was read, so record the part that
+  # the cached emails cover. If it's smaller than the mailbox, the next run
+  # reads the last cached email again, along with the rest.
+  $entry->{'size'} = defined $cached_length ? $cached_length : $stat[7];
+  $entry->{'time_stamp'} = $stat[9];
+
+  $entry->{'modified'} = 1;
+}
+
+#-------------------------------------------------------------------------------
+
+# Throws away the cache entry for a mailbox, so that the next run parses it
+# again from the start.
+sub _INVALIDATE_ENTRY
+{
+  my $file_name = shift;
+
+  _RESET_ENTRY($file_name, undef, undef);
+
+  # Write the invalidated entry to the cache file
+  $_CACHE->{$file_name}{'modified'} = 1;
 }
 
 #-------------------------------------------------------------------------------
@@ -172,14 +263,31 @@ sub _READ_CACHE
   # Unserialize using Storable
   local $@;
 
-  eval { $_CACHE = retrieve($_CACHE_OPTIONS{'file_name'}) };
+  my $data;
+  eval { $data = retrieve($_CACHE_OPTIONS{'file_name'}) };
 
   if ($@)
   {
     $_CACHE = {};
     _dprint "Invalid cache detected, and will be ignored.";
     _dprint "Message from Storable module: \"$@\"";
+    return;
   }
+
+  # Each release of the module starts with a new cache, in case it parses
+  # some mailboxes differently than the release that made the cache.
+  unless (ref $data eq 'HASH' && defined $data->{'module_version'} &&
+    !ref $data->{'module_version'} &&
+    $data->{'module_version'} eq $Mail::Mbox::MessageParser::VERSION &&
+    ref $data->{'mailboxes'} eq 'HASH')
+  {
+    $_CACHE = {};
+    _dprint "Cache was made by a different version of " .
+      "Mail::Mbox::MessageParser, and will be ignored.";
+    return;
+  }
+
+  $_CACHE = $data->{'mailboxes'};
 }
 
 #-------------------------------------------------------------------------------
@@ -218,11 +326,12 @@ sub WRITE_CACHE
   my $oldmask = umask(077);
 
   # Serialize using Storable
-  store($_CACHE, $_CACHE_OPTIONS{'file_name'});
+  store({
+      'module_version' => $Mail::Mbox::MessageParser::VERSION,
+      'mailboxes' => $_CACHE,
+    }, $_CACHE_OPTIONS{'file_name'});
 
   umask($oldmask);
-
-  $_CACHE->{$_CACHE_OPTIONS{'file_name'}}{'modified'} = 0;
 }
 
 #-------------------------------------------------------------------------------

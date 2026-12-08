@@ -886,6 +886,8 @@ sub read_next_email
       # Last one is always validated
       $_CACHE->{$self->{'file_name'}}{'emails'}[$self->{'email_number'}-1]{'validated'} =
         1;
+
+      Mail::Mbox::MessageParser::MetaInfo::_FINISH_ENTRY($self->{'file_name'});
     }
 
   }
@@ -1012,6 +1014,15 @@ Mail::Box.
 
 Call this function once to set up the cache before creating any parsers. You
 must provide the location to the cache file. There is no default value.
+
+A cache made by a different version of this module is ignored, and replaced
+when the program exits. The cache for a mailbox is used while the mailbox's
+size and modification time are unchanged. If the mailbox grew, the cached
+emails are still used, except the last one, which is parsed again along with
+the new data. To detect other changes to the mailbox, the cache implementation
+checks that each cached email ends where the next one starts. If one doesn't,
+the Perl implementation takes over from that email, and caches it and the
+emails after it.
 
 =item new(...)
 
