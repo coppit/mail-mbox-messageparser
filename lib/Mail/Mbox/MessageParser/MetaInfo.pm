@@ -5,6 +5,7 @@ use strict;
 use warnings;
 use Carp;
 use File::Spec;
+use File::Temp ();
 
 use Mail::Mbox::MessageParser;
 
@@ -114,7 +115,7 @@ sub CLEAR_CACHE
   if (defined $_CACHE_OPTIONS{'directory'} &&
     opendir(my $directory_handle, $_CACHE_OPTIONS{'directory'}))
   {
-    foreach my $file (grep { /^[0-9a-f]{32}$/ } readdir $directory_handle)
+    foreach my $file (grep { /^[0-9a-f]{32}(\.\w+\.tmp)?$/ } readdir $directory_handle)
     {
       unlink File::Spec->catfile($_CACHE_OPTIONS{'directory'}, $file);
     }
@@ -429,13 +430,24 @@ sub _WRITE_ENTRY
 
   _dprint "Writing cache entry for \"$file_name\"";
 
+  my $cache_file = _CACHE_FILE($file_name);
+  my ($temp_handle, $temp_file);
+
   # The mail box cache may contain sensitive information, so protect it
   # from prying eyes.
   my $oldmask = umask(077);
 
+  # Write a temporary file next to the cache file, then rename it over the
+  # cache file. Another process or thread writing the same cache file at the
+  # same time can't mix its data with ours, and readers never see a partly
+  # written file. The last writer wins.
   local $@;
   eval {
-    store({
+    ($temp_handle, $temp_file) = File::Temp::tempfile("$cache_file.XXXXXXXX",
+      SUFFIX => '.tmp', UNLINK => 0);
+    binmode $temp_handle;
+
+    Storable::store_fd({
         'module_version' => $Mail::Mbox::MessageParser::VERSION,
         'file_name' => _ABSOLUTE_NAME($file_name),
         'entry' => {
@@ -443,12 +455,26 @@ sub _WRITE_ENTRY
           'time_stamp' => $entry->{'time_stamp'},
           'emails' => $entry->{'emails'},
         },
-      }, _CACHE_FILE($file_name));
+      }, $temp_handle) or die "Storable could not write \"$temp_file\"\n";
+
+    close $temp_handle or die "Could not write \"$temp_file\": $!\n";
+
+    rename $temp_file, $cache_file
+      or die "Could not rename \"$temp_file\" to \"$cache_file\": $!\n";
   };
 
   umask($oldmask);
 
-  _dprint "Couldn't write cache entry: $@" if $@;
+  if ($@)
+  {
+    _dprint "Couldn't write cache entry: $@";
+
+    if (defined $temp_file)
+    {
+      close $temp_handle;
+      unlink $temp_file;
+    }
+  }
 
   $entry->{'modified'} = 0;
 }

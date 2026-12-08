@@ -20,7 +20,7 @@ eval { require Storable; };
 
 plan skip_all => 'Storable not installed' unless defined $Storable::VERSION;
 
-plan tests => 22;
+plan tests => 27;
 
 my $mail = read_binary('t/mailboxes/mailarc-1.txt');
 
@@ -79,6 +79,59 @@ my $cache_directory = File::Temp::tempdir(CLEANUP => 1) . '/cache/directory';
 
   ReadCache();
   is(Parse($mailboxes[0]), 'Cache', 'Cache file is read');
+}
+
+# ---------------------------------------------------------------------------
+
+SKIP:
+{
+  # Several processes writing the same cache file at once. Each writes a
+  # temporary file and renames it into place, so the cache file is always one
+  # whole write.
+  skip('Needs fork and Unix file semantics', 5) if $^O eq 'MSWin32';
+
+  my $cache_file = Mail::Mbox::MessageParser::MetaInfo::_CACHE_FILE($mailboxes[0]);
+  # Keep the old file open, so that its inode can't be reused
+  open my $old_handle, '<', $cache_file or die "Can't open $cache_file: $!";
+  my $inode = (stat $old_handle)[1];
+
+  my @children;
+  foreach (1..3)
+  {
+    my $pid = fork();
+    die "Can't fork: $!" unless defined $pid;
+
+    if ($pid == 0)
+    {
+      foreach (1..30)
+      {
+        Mail::Mbox::MessageParser::MetaInfo::_READ_ENTRY($mailboxes[0]);
+        $Mail::Mbox::MessageParser::MetaInfo::_CACHE->{$mailboxes[0]}{'modified'} = 1;
+        Mail::Mbox::MessageParser::MetaInfo::_WRITE_ENTRY($mailboxes[0]);
+      }
+
+      # Skip END blocks, which would write the cache and clean up File::Temp
+      require POSIX;
+      POSIX::_exit(0);
+    }
+
+    push @children, $pid;
+  }
+
+  waitpid($_, 0) foreach @children;
+
+  isnt((stat $cache_file)[1], $inode, 'A new cache file replaces the old one');
+  close $old_handle;
+  is((stat $cache_file)[2] & oct(777), oct(600), 'Only its owner can read the cache file');
+
+  my $data = eval { Storable::retrieve($cache_file) };
+  ok(defined $data && @{ $data->{'entry'}{'emails'} } > 0,
+    'Cache file is whole after writes at the same time');
+
+  is(scalar(grep { /\.tmp$/ } CacheFiles()), 0, 'No temporary files are left');
+
+  ReadCache();
+  is(Parse($mailboxes[0]), 'Cache', 'Cache file is still used');
 }
 
 # ---------------------------------------------------------------------------

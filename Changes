@@ -19,6 +19,10 @@ Revision history for Mail-Mbox-MessageParser
     end, and drop its entry from memory. Before, the cache of every mailbox
     stayed in memory until the program exited, and an interrupted run cached
     nothing.
+  - Write a cache file by writing a temporary file in the cache directory
+    and renaming it into place, so that programs writing the same cache file
+    at the same time can't corrupt it, and a reader never sees a partly
+    written file. The last writer wins.
   - Remove $Mail::Mbox::MessageParser::UPDATING_CACHE. It was set while any
     mailbox was being cached, which didn't say which one.
   - A folder reader that stops before the end of its mailbox no longer keeps
