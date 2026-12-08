@@ -128,6 +128,8 @@ sub read_next_email
 
   $self->{'START_OF_EMAIL'} = $self->{'END_OF_EMAIL'};
 
+  $self->_drop_read_emails();
+
   # Slurp in an entire multipart email (but continue looking for the next
   # header so that we can get any following newlines as well)
   unless ($self->_read_header())
@@ -170,6 +172,32 @@ sub read_next_email
   $self->_read_rest_of_email();
 
   return $self->_extract_email_and_finalize();
+}
+
+#-------------------------------------------------------------------------------
+
+# Removes the emails that have been returned from the front of the read
+# buffer, once they take up more than a read chunk. Only _read_rest_of_email
+# did this before, when it ran out of data, so for multipart emails, whose
+# parts are read by other subs, the buffer could grow to megabytes. Appending
+# to it and searching it then made them several times slower to parse.
+sub _drop_read_emails
+{
+  my $self = shift;
+
+  my $amount = $self->{'START_OF_EMAIL'};
+
+  return if $self->{'READ_CHUNK_SIZE'} == 0 ||
+    $amount <= $self->{'READ_CHUNK_SIZE'};
+
+  my $search_position = pos($self->{'READ_BUFFER'});
+
+  substr($self->{'READ_BUFFER'}, 0, $amount) = '';
+
+  $self->{'START_OF_EMAIL'} = 0;
+  $self->{'END_OF_EMAIL'} -= $amount;
+  pos($self->{'READ_BUFFER'}) = $search_position - $amount
+    if defined $search_position && $search_position >= $amount;
 }
 
 #-------------------------------------------------------------------------------
