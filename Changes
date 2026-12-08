@@ -1,6 +1,6 @@
 Revision history for Mail-Mbox-MessageParser
 
-1.5300  Not Released
+1.5300  2026-12-08
   - Ignore a cache made by a different version of the module, so that a fix
     to the parsing isn't hidden by an old cache.
   - Keep using the cache for a mailbox that grew, and parse only the last

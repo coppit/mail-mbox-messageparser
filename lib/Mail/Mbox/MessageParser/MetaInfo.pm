@@ -9,7 +9,7 @@ use File::Temp ();
 
 use Mail::Mbox::MessageParser;
 
-our $VERSION = '0.0201';
+our $VERSION = '0.0202';
 our ($_DEBUG, @ISA, $_CACHE, %_CACHE_OPTIONS);
 
 @ISA = qw( Exporter );

@@ -16,7 +16,7 @@ use Mail::Mbox::MessageParser::Perl;
 use Mail::Mbox::MessageParser::Grep;
 use Mail::Mbox::MessageParser::Cache;
 
-our $VERSION = '1.5201';
+our $VERSION = '1.5300';
 our (@ISA, $_DEBUG, $_CACHE);
 
 @ISA = qw(Exporter);
