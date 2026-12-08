@@ -128,6 +128,8 @@ sub read_next_email
 
   $self->{'START_OF_EMAIL'} = $self->{'END_OF_EMAIL'};
 
+  $self->_drop_read_emails();
+
   # Slurp in an entire multipart email (but continue looking for the next
   # header so that we can get any following newlines as well)
   unless ($self->_read_header())
@@ -170,6 +172,32 @@ sub read_next_email
   $self->_read_rest_of_email();
 
   return $self->_extract_email_and_finalize();
+}
+
+#-------------------------------------------------------------------------------
+
+# Removes the emails that have been returned from the front of the read
+# buffer, once they take up more than a read chunk. Only _read_rest_of_email
+# did this before, when it ran out of data, so for multipart emails, whose
+# parts are read by other subs, the buffer could grow to megabytes. Appending
+# to it and searching it then made them several times slower to parse.
+sub _drop_read_emails
+{
+  my $self = shift;
+
+  my $amount = $self->{'START_OF_EMAIL'};
+
+  return if $self->{'READ_CHUNK_SIZE'} == 0 ||
+    $amount <= $self->{'READ_CHUNK_SIZE'};
+
+  my $search_position = pos($self->{'READ_BUFFER'});
+
+  substr($self->{'READ_BUFFER'}, 0, $amount) = '';
+
+  $self->{'START_OF_EMAIL'} = 0;
+  $self->{'END_OF_EMAIL'} -= $amount;
+  pos($self->{'READ_BUFFER'}) = $search_position - $amount
+    if defined $search_position && $search_position >= $amount;
 }
 
 #-------------------------------------------------------------------------------
@@ -298,15 +326,7 @@ sub _read_email_parts
   # later email uses the same boundary.
   pos($self->{'READ_BUFFER'}) = $self->{'START_OF_BODY'};
 
-  my $opening_boundary = qr/^--\Q$boundary\E[ \t]*$endline/m;
-  my $next_email =
-    qr/$endline$endline(?=$Mail::Mbox::MessageParser::Config{'from_pattern'})/m;
-
-  if ($self->_read_until_match(qr/$opening_boundary|$next_email/m,0) &&
-      $self->{'READ_BUFFER'} !~ /\G$opening_boundary/)
-  {
-    return 1;
-  }
+  return 1 unless $self->_find_opening_boundary($boundary);
 
   # RFC 2046 says the closing boundary ends the message, but some messages
   # don't have one. Searching for it on through the rest of the mailbox would
@@ -316,6 +336,58 @@ sub _read_email_parts
   # comes before the next such "From " line. That way a part can still hold
   # an unescaped "From " line, such as a forwarded message.
   return $self->_read_to_closing_boundary($boundary);
+}
+
+#-------------------------------------------------------------------------------
+
+# Searches for the opening boundary line, or a blank line followed by a "From "
+# line, whichever comes first. Returns 0 with the search position at the blank
+# line if the next email comes first. Otherwise returns 1, with the search
+# position at the opening boundary line, or at the end of the mailbox if
+# neither was found.
+#
+# The pattern holds the boundary, so it is compiled for each message. Only a
+# short pattern is compiled, and the "From " line is checked with the
+# from_pattern compiled once. Compiling the from_pattern into the pattern for
+# each message made multipart messages several times slower to parse.
+sub _find_opening_boundary
+{
+  my $self = shift;
+  my $boundary = shift;
+
+  my $endline = $self->{'endline'};
+  my $from_pattern =
+    _compiled_pattern($Mail::Mbox::MessageParser::Config{'from_pattern'});
+
+  my $pattern = qr/^--\Q$boundary\E[ \t]*$endline|$endline$endline(?=From )/m;
+
+  while ($self->_read_until_match($pattern,0))
+  {
+    my $match_start = pos($self->{'READ_BUFFER'});
+
+    # The opening boundary line
+    return 1 if substr($self->{'READ_BUFFER'}, $match_start, 2) eq '--';
+
+    # A blank line. Check the line after it once all of it has been read.
+    my $from_start = $match_start + 2 * length($endline);
+
+    if (index($self->{'READ_BUFFER'}, "\n", $from_start) == -1 &&
+      $self->_read_chunk())
+    {
+      pos($self->{'READ_BUFFER'}) = $match_start;
+      next;
+    }
+
+    pos($self->{'READ_BUFFER'}) = $from_start;
+    my $is_from_line = $self->{'READ_BUFFER'} =~ m/\G$from_pattern/g;
+    pos($self->{'READ_BUFFER'}) = $match_start;
+
+    return 0 if $is_from_line;
+
+    pos($self->{'READ_BUFFER'}) = $match_start + 1;
+  }
+
+  return 1;
 }
 
 #-------------------------------------------------------------------------------
