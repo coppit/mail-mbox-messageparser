@@ -4,7 +4,6 @@
 - Add random access (email Tassilo von Parseval
   <tassilo.parseval@post.rwth-aachen.de>)
 - When the subclasses call read_next_email, shouldn't the entry be validated?
-- The flag that says a cache entry is being made ($UPDATING_CACHE) is global.
-  If a parser stops before the end of its mailbox, later parsers in the same
-  program throw away valid cache entries and parse their mailboxes again, and
-  the cache isn't written at exit. See _INITIALIZE_ENTRY in MetaInfo.pm
+- Around December 2031, drop the support in SETUP_CACHE for programs that
+  pass a cache file name (file_name) instead of a cache directory. It only
+  warns and turns caching off, for programs written before 1.5300.

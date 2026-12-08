@@ -11,6 +11,12 @@ Revision history for Mail-Mbox-MessageParser
   - To detect other changes to a mailbox, check that each cached email ends
     where the next one starts. If one doesn't, switch to the Perl
     implementation at that email, which caches it and the emails after it.
+  - Keep the cache in a directory, with a file for each mailbox, so that a
+    run reads and writes only the cache of the mailboxes it uses. Pass the
+    directory to SETUP_CACHE as "directory". A program that passes a cache
+    file name ("file_name") gets a warning and no caching.
+  - A folder reader that stops before the end of its mailbox no longer keeps
+    the other mailboxes from using or updating their caches.
 
 1.5201  2026-12-07
   - A multipart message without a closing boundary now ends at the next

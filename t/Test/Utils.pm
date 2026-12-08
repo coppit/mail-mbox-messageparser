@@ -67,7 +67,7 @@ sub InitializeCache
 
   remove_tree($cache_file) if -e $cache_file;
 
-  Mail::Mbox::MessageParser::SETUP_CACHE({'file_name' => $cache_file});
+  Mail::Mbox::MessageParser::SETUP_CACHE({'directory' => $cache_file});
 
   my $filehandle = new FileHandle::Unget($filename);
 
@@ -101,7 +101,7 @@ sub InitializeCache
 
   # Check that the cache is actually there
   die "Couldn't initialize cache: Not modified so nothing written"
-    unless -e $cache_file;
+    unless -e Mail::Mbox::MessageParser::MetaInfo::_CACHE_FILE($filename);
 }
 
 # ---------------------------------------------------------------------------

@@ -109,7 +109,8 @@ sub new
       $self = undef;
     }
 
-    if ($UPDATING_CACHE)
+    if (ref $self &&
+      Mail::Mbox::MessageParser::MetaInfo::_UPDATING_ENTRY($options->{'file_name'}))
     {
       _dprint "Couldn't instantiate Mail::Mbox::MessageParser::Cache: " .
         "Updating cache";
@@ -860,7 +861,8 @@ sub read_next_email
 {
   my $self = shift;
 
-  if ($UPDATING_CACHE)
+  if ($self->{'enable_cache'} &&
+    Mail::Mbox::MessageParser::MetaInfo::_UPDATING_ENTRY($self->{'file_name'}))
   {
     _dprint "Storing data into cache, length " . $self->{'email_length'};
 
@@ -881,8 +883,6 @@ sub read_next_email
 
     if ($self->end_of_file())
     {
-      $UPDATING_CACHE = 0;
-
       # Last one is always validated
       $_CACHE->{$self->{'file_name'}}{'emails'}[$self->{'email_number'}-1]{'validated'} =
         1;
@@ -955,7 +955,7 @@ Mail::Mbox::MessageParser - A fast and simple mbox folder reader
 
   # Set up cache. (Not necessary if enable_cache is false.)
   Mail::Mbox::MessageParser::SETUP_CACHE(
-    { 'file_name' => '/tmp/cache' } );
+    { 'directory' => "$ENV{HOME}/.cache/myprogram" } );
 
   my $folder_reader =
     new Mail::Mbox::MessageParser( {
@@ -1008,12 +1008,19 @@ Mail::Box.
 
 =item SETUP_CACHE(...)
 
-  SETUP_CACHE( { 'file_name' => <cache file name> } );
+  SETUP_CACHE( { 'directory' => <cache directory> } );
 
-  <cache file name> - the file name of the cache
+  <cache directory> - the directory that holds the cache
 
 Call this function once to set up the cache before creating any parsers. You
-must provide the location to the cache file. There is no default value.
+must provide the cache directory. There is no default value. The directory is
+created if it doesn't exist. Each mailbox's cache is kept in its own file in
+the directory, named by the MD5 of the mailbox's absolute file name, and
+readable only by its owner. Returns 'ok', or a string describing the error.
+
+Versions before 1.5300 kept the cache in one file, given as I<file_name>. If
+I<file_name> is given instead of I<directory>, a warning is printed once,
+caching is disabled, and an error string is returned.
 
 A cache made by a different version of this module is ignored, and replaced
 when the program exits. The cache for a mailbox is used while the mailbox's
