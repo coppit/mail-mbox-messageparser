@@ -4,5 +4,7 @@
 - Add random access (email Tassilo von Parseval
   <tassilo.parseval@post.rwth-aachen.de>)
 - When the subclasses call read_next_email, shouldn't the entry be validated?
-- As it is now, if we re-initialize the cache, we start all caching over. Fix
-  this so that we can use partial cache information. See MetaInfo.pm
+- The flag that says a cache entry is being made ($UPDATING_CACHE) is global.
+  If a parser stops before the end of its mailbox, later parsers in the same
+  program throw away valid cache entries and parse their mailboxes again, and
+  the cache isn't written at exit. See _INITIALIZE_ENTRY in MetaInfo.pm

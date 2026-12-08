@@ -22,6 +22,7 @@ t/Test/Utils.pm
 # Tests
 t/appended_mailbox.t
 t/bzip2.t
+t/cache_reuse.t
 t/chunk_boundary.t
 t/dos_chunk_boundary.t
 t/endline.t

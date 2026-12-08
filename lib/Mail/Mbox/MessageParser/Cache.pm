@@ -19,8 +19,12 @@ sub _ENTRY_STILL_VALID;
 *_CACHE = \$Mail::Mbox::MessageParser::MetaInfo::_CACHE;
 *_WRITE_CACHE = \&Mail::Mbox::MessageParser::MetaInfo::WRITE_CACHE;
 *_INITIALIZE_ENTRY = \&Mail::Mbox::MessageParser::MetaInfo::_INITIALIZE_ENTRY;
+*_INVALIDATE_ENTRY = \&Mail::Mbox::MessageParser::MetaInfo::_INVALIDATE_ENTRY;
+*_RESET_ENTRY = \&Mail::Mbox::MessageParser::MetaInfo::_RESET_ENTRY;
 sub _WRITE_CACHE;
 sub _INITIALIZE_ENTRY;
+sub _INVALIDATE_ENTRY;
+sub _RESET_ENTRY;
 
 *_DEBUG = \$Mail::Mbox::MessageParser::_DEBUG;
 *_dprint = \&Mail::Mbox::MessageParser::_dprint;
@@ -55,7 +59,7 @@ sub _init
 
   $self->SUPER::_init();
 
-  _INITIALIZE_ENTRY($self->{'file_name'});
+  _INITIALIZE_ENTRY($self->{'file_name'}, $self->{'endline'});
 }
 
 #-------------------------------------------------------------------------------
@@ -67,7 +71,7 @@ sub reset
   $self->SUPER::reset();
 
   # If we're in the middle of parsing this file, we need to reset the cache
-  _INITIALIZE_ENTRY($self->{'file_name'});
+  _INITIALIZE_ENTRY($self->{'file_name'}, $self->{'endline'});
 }
 
 #-------------------------------------------------------------------------------
@@ -85,6 +89,85 @@ sub _read_prologue
     $total_amount_read += read($self->{'file_handle'}, $self->{'prologue'},
       $prologue_length-$total_amount_read, $total_amount_read);
   } while ($total_amount_read != $prologue_length);
+
+  # Nothing has been returned to the caller yet, so if the first email isn't
+  # where the cache says, parse the whole mailbox again.
+  unless ($self->_email_starts_here())
+  {
+    _dprint "Cache entry doesn't match the mailbox. Parsing it again.";
+
+    my @stat = stat $self->{'file_name'};
+    _RESET_ENTRY($self->{'file_name'}, $stat[7], $stat[9]);
+    $Mail::Mbox::MessageParser::MetaInfo::UPDATING_CACHE = 1;
+
+    seek $self->{'file_handle'}, 0, 0;
+    $self->{'prologue'} = '';
+
+    bless ($self, 'Mail::Mbox::MessageParser::Perl');
+    $self->_init();
+    $self->_read_prologue();
+  }
+}
+
+#-------------------------------------------------------------------------------
+
+# Returns true if the file handle is at the end of the file, or at a "From "
+# line. Leaves the file handle where it was.
+sub _email_starts_here
+{
+  my $self = shift;
+
+  my $next_bytes = '';
+  my $amount_read = read($self->{'file_handle'}, $next_bytes, 5);
+
+  return 0 unless defined $amount_read;
+  return 1 if $amount_read == 0;
+
+  $self->{'file_handle'}->ungets($next_bytes);
+
+  return $next_bytes =~ /\AFrom\s/;
+}
+
+#-------------------------------------------------------------------------------
+
+# Switches to the Perl implementation, which goes on reading from the given
+# email. If $cache_new_emails is true, the Perl implementation adds the
+# emails it reads to the cache. Otherwise the cache entry is thrown away.
+sub _switch_to_perl
+{
+  my $self = shift;
+  my $email_number = shift;
+  my $offset = shift;
+  my $line_number = shift;
+  my $cache_new_emails = shift;
+
+  my $file_name = $self->{'file_name'};
+
+  if ($cache_new_emails)
+  {
+    $#{ $_CACHE->{$file_name}{'emails'} } = $email_number - 1;
+    delete $_CACHE->{$file_name}{'fingerprint'};
+    delete $_CACHE->{$file_name}{'end_line_number'};
+    $Mail::Mbox::MessageParser::MetaInfo::UPDATING_CACHE = 1;
+  }
+  else
+  {
+    _INVALIDATE_ENTRY($file_name);
+  }
+
+  seek $self->{'file_handle'}, $offset, 0;
+
+  # Patch up the data structures for the Perl implementation
+  $self->{'email_number'} = $email_number;
+  $self->{'CURRENT_LINE_NUMBER'} = $line_number;
+  $self->{'CURRENT_OFFSET'} = $offset;
+  $self->{'READ_CHUNK_SIZE'} =
+    $Mail::Mbox::MessageParser::Config{'read_chunk_size'};
+  $self->{'READ_BUFFER'} = '';
+  $self->{'START_OF_EMAIL'} = 0;
+  $self->{'END_OF_EMAIL'} = 0;
+
+  bless ($self, 'Mail::Mbox::MessageParser::Perl');
 }
 
 #-------------------------------------------------------------------------------
@@ -93,51 +176,80 @@ sub read_next_email
 {
   my $self = shift;
 
-	my $entry_became_invalidated = 0;
+  my $file_name = $self->{'file_name'};
+  my $emails = $_CACHE->{$file_name}{'emails'};
+  my $email_number = $self->{'email_number'};
 
-  unless (defined $self->{'file_name'} && _ENTRY_STILL_VALID($self->{'file_name'}))
+  unless (defined $file_name && _ENTRY_STILL_VALID($file_name))
   {
-		$entry_became_invalidated = 1;
+    _dprint "Mailbox changed while it was being read. Switching to Perl.";
 
-    # Patch up the data structures for the Perl implementation
-    $self->{'CURRENT_LINE_NUMBER'} =
-      $_CACHE->{$self->{'file_name'}}{'emails'}[$self->{'email_number'}]{'line_number'};
-    $self->{'CURRENT_OFFSET'} =
-      $_CACHE->{$self->{'file_name'}}{'emails'}[$self->{'email_number'}]{'offset'};
-    $self->{'READ_CHUNK_SIZE'} =
-      $Mail::Mbox::MessageParser::Config{'read_chunk_size'};
-    $self->{'READ_BUFFER'} = '';
-    $self->{'END_OF_EMAIL'} = 0;
-
-    # Invalidate the remaining data
-    $#{ $_CACHE->{$self->{'file_name'}}{'emails'} } = $self->{'email_number'};
-
-    bless ($self, 'Mail::Mbox::MessageParser::Perl');
+    if ($email_number <= $#$emails)
+    {
+      $self->_switch_to_perl($email_number,
+        $emails->[$email_number]{'offset'},
+        $emails->[$email_number]{'line_number'}, 0);
+    }
+    else
+    {
+      $self->_switch_to_perl($email_number,
+        $emails->[-1]{'offset'} + $emails->[-1]{'length'},
+        $_CACHE->{$file_name}{'end_line_number'}, 0);
+    }
 
     return $self->read_next_email();
   }
 
   return undef if $self->end_of_file(); ## no critic (ProhibitExplicitReturnUndef)
 
-  $self->{'email_line_number'} =
-    $_CACHE->{$self->{'file_name'}}{'emails'}[$self->{'email_number'}]{'line_number'};
-  $self->{'email_offset'} =
-    $_CACHE->{$self->{'file_name'}}{'emails'}[$self->{'email_number'}]{'offset'};
+  # The mailbox was appended to. Read the new emails with the Perl
+  # implementation, and cache them.
+  if ($email_number > $#$emails)
+  {
+    _dprint "Read all cached emails. Switching to Perl for the new ones.";
+
+    $self->_switch_to_perl($email_number,
+      $emails->[-1]{'offset'} + $emails->[-1]{'length'},
+      $_CACHE->{$file_name}{'end_line_number'}, 1);
+
+    return $self->read_next_email();
+  }
+
+  my $entry = $emails->[$email_number];
+
+  $self->{'email_line_number'} = $entry->{'line_number'};
+  $self->{'email_offset'} = $entry->{'offset'};
+  $self->{'email_length'} = $entry->{'length'};
 
   my $email = '';
 
-  $self->{'email_length'} =
-    $_CACHE->{$self->{'file_name'}}{'emails'}[$self->{'email_number'}]{'length'};
-
   {
-    my $total_amount_read = length($email);
+    my $total_amount_read = 0;
     do {
-      $total_amount_read += read($self->{'file_handle'}, $email,
+      my $amount_read = read($self->{'file_handle'}, $email,
         $self->{'email_length'}-$total_amount_read, $total_amount_read);
+      last unless $amount_read;
+      $total_amount_read += $amount_read;
     } while ($total_amount_read != $self->{'email_length'});
   }
 
-  unless ($_CACHE->{$self->{'file_name'}}{'emails'}[$self->{'email_number'}]{'validated'}) {
+  # The email must end where the next one starts. Otherwise the mailbox has
+  # changed in a way that the size and time stamp didn't show. The start of
+  # this email was checked when the previous one (or the prologue) was read,
+  # so the Perl implementation can take over from here.
+  unless (length($email) == $self->{'email_length'} &&
+    $self->_email_starts_here())
+  {
+    _dprint "Cached email $email_number doesn't match the mailbox. " .
+      "Switching to Perl.";
+
+    $self->_switch_to_perl($email_number, $entry->{'offset'},
+      $entry->{'line_number'}, 0);
+
+    return $self->read_next_email();
+  }
+
+  unless ($entry->{'validated'}) {
 	  my $current_time = localtime;
 		my $email_last_modified_time = localtime((stat($self->{'file_name'}))[9]);
 		my $cache_last_modified_time =
@@ -157,7 +269,6 @@ Debugging info:
 - Email line number: $self->{'email_line_number'}
 - Email offset: $self->{'email_offset'}
 - Email length: $self->{'email_length'}
-- Entry became invalidated?: $entry_became_invalidated
 
 It would also be really helpful if you could send the cache and email file,
 but I realize that many would not be comfortable doing that.
