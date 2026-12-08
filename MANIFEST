@@ -35,6 +35,7 @@ t/grep.t
 t/gzip.t
 t/length.t
 t/line_number.t
+t/multipart_buffer.t
 t/multipart_without_parts.t
 t/long_line.t
 t/lzip.t

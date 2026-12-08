@@ -17,6 +17,10 @@ Revision history for Mail-Mbox-MessageParser
     file name ("file_name") gets a warning and no caching.
   - A folder reader that stops before the end of its mailbox no longer keeps
     the other mailboxes from using or updating their caches.
+  - Parse multipart emails about 3 times faster. The read buffer kept every
+    email since the last time the search for the next email ran out of data,
+    and for multipart emails it grew to megabytes. Each multipart email also
+    compiled the long "From " line pattern into a new pattern.
 
 1.5201  2026-12-07
   - A multipart message without a closing boundary now ends at the next
