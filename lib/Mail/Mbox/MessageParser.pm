@@ -91,9 +91,6 @@ sub new
     return $error;
   }
 
-  # The implementations need the line ending while they are set up
-  $options->{'endline'} = $endline;
-
   # Grep implementation doesn't support compression right now
   $options->{'enable_grep'} = 0 if _IS_COMPRESSED_TYPE($file_type);
 
@@ -890,8 +887,7 @@ sub read_next_email
       $_CACHE->{$self->{'file_name'}}{'emails'}[$self->{'email_number'}-1]{'validated'} =
         1;
 
-      Mail::Mbox::MessageParser::MetaInfo::_FINISH_ENTRY($self->{'file_name'},
-        $self->{'CURRENT_LINE_NUMBER'});
+      Mail::Mbox::MessageParser::MetaInfo::_FINISH_ENTRY($self->{'file_name'});
     }
 
   }
@@ -1021,11 +1017,12 @@ must provide the location to the cache file. There is no default value.
 
 A cache made by a different version of this module is ignored, and replaced
 when the program exits. The cache for a mailbox is used while the mailbox's
-size and modification time are unchanged. If emails were only appended to the
-mailbox, the cached emails are still used, and only the new ones are parsed.
-The cache implementation checks that each cached email ends where the next one
-starts. If one doesn't, the Perl implementation takes over from that email,
-and the mailbox is parsed again the next time.
+size and modification time are unchanged. If the mailbox grew, the cached
+emails are still used, except the last one, which is parsed again along with
+the new data. To detect other changes to the mailbox, the cache implementation
+checks that each cached email ends where the next one starts. If one doesn't,
+the Perl implementation takes over from that email, and caches it and the
+emails after it.
 
 =item new(...)
 

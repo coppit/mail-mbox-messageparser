@@ -59,7 +59,7 @@ sub _init
 
   $self->SUPER::_init();
 
-  _INITIALIZE_ENTRY($self->{'file_name'}, $self->{'endline'});
+  _INITIALIZE_ENTRY($self->{'file_name'});
 }
 
 #-------------------------------------------------------------------------------
@@ -71,7 +71,7 @@ sub reset
   $self->SUPER::reset();
 
   # If we're in the middle of parsing this file, we need to reset the cache
-  _INITIALIZE_ENTRY($self->{'file_name'}, $self->{'endline'});
+  _INITIALIZE_ENTRY($self->{'file_name'});
 }
 
 #-------------------------------------------------------------------------------
@@ -131,8 +131,9 @@ sub _email_starts_here
 #-------------------------------------------------------------------------------
 
 # Switches to the Perl implementation, which goes on reading from the given
-# email. If $cache_new_emails is true, the Perl implementation adds the
-# emails it reads to the cache. Otherwise the cache entry is thrown away.
+# email. If $cache_new_emails is true, the Perl implementation replaces the
+# cached emails from that one on with the ones it reads. Otherwise the cache
+# entry is thrown away.
 sub _switch_to_perl
 {
   my $self = shift;
@@ -146,8 +147,6 @@ sub _switch_to_perl
   if ($cache_new_emails)
   {
     $#{ $_CACHE->{$file_name}{'emails'} } = $email_number - 1;
-    delete $_CACHE->{$file_name}{'fingerprint'};
-    delete $_CACHE->{$file_name}{'end_line_number'};
     $Mail::Mbox::MessageParser::MetaInfo::UPDATING_CACHE = 1;
   }
   else
@@ -184,33 +183,26 @@ sub read_next_email
   {
     _dprint "Mailbox changed while it was being read. Switching to Perl.";
 
-    if ($email_number <= $#$emails)
-    {
-      $self->_switch_to_perl($email_number,
-        $emails->[$email_number]{'offset'},
-        $emails->[$email_number]{'line_number'}, 0);
-    }
-    else
-    {
-      $self->_switch_to_perl($email_number,
-        $emails->[-1]{'offset'} + $emails->[-1]{'length'},
-        $_CACHE->{$file_name}{'end_line_number'}, 0);
-    }
+    $self->_switch_to_perl($email_number,
+      $emails->[$email_number]{'offset'},
+      $emails->[$email_number]{'line_number'}, 0);
 
     return $self->read_next_email();
   }
 
   return undef if $self->end_of_file(); ## no critic (ProhibitExplicitReturnUndef)
 
-  # The mailbox was appended to. Read the new emails with the Perl
+  # If the mailbox grew, the last cached email may have been incomplete, or
+  # the new data may continue it. Read it and the new emails with the Perl
   # implementation, and cache them.
-  if ($email_number > $#$emails)
+  if ($email_number == $#$emails &&
+    $emails->[-1]{'offset'} + $emails->[-1]{'length'} <
+      $_CACHE->{$file_name}{'size'})
   {
-    _dprint "Read all cached emails. Switching to Perl for the new ones.";
+    _dprint "Mailbox grew. Switching to Perl for the last cached email.";
 
-    $self->_switch_to_perl($email_number,
-      $emails->[-1]{'offset'} + $emails->[-1]{'length'},
-      $_CACHE->{$file_name}{'end_line_number'}, 1);
+    $self->_switch_to_perl($email_number, $emails->[-1]{'offset'},
+      $emails->[-1]{'line_number'}, 1);
 
     return $self->read_next_email();
   }
@@ -236,7 +228,8 @@ sub read_next_email
   # The email must end where the next one starts. Otherwise the mailbox has
   # changed in a way that the size and time stamp didn't show. The start of
   # this email was checked when the previous one (or the prologue) was read,
-  # so the Perl implementation can take over from here.
+  # so the Perl implementation can take over from here, and cache this email
+  # and the rest.
   unless (length($email) == $self->{'email_length'} &&
     $self->_email_starts_here())
   {
@@ -244,7 +237,7 @@ sub read_next_email
       "Switching to Perl.";
 
     $self->_switch_to_perl($email_number, $entry->{'offset'},
-      $entry->{'line_number'}, 0);
+      $entry->{'line_number'}, 1);
 
     return $self->read_next_email();
   }

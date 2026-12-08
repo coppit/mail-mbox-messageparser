@@ -84,7 +84,6 @@ sub CLEAR_CACHE
 sub _INITIALIZE_ENTRY
 {
   my $file_name = shift;
-  my $endline = shift;
 
   my @stat = stat $file_name;
 
@@ -113,13 +112,15 @@ sub _INITIALIZE_ENTRY
     }
   }
   elsif (!$UPDATING_CACHE && exists $_CACHE->{$file_name} &&
-    _WAS_APPENDED_TO($file_name, $size, $endline))
+    _MAILBOX_GREW($file_name, $size))
   {
-    _dprint "Mailbox \"$file_name\" was appended to. Using the cache for " .
-      "the emails that were already there";
+    _dprint "Mailbox \"$file_name\" grew. Using the cache for the emails " .
+      "that were already there";
 
-    # The Cache implementation reads the emails that are in the cache, then
-    # hands off to the Perl implementation to read and cache the new ones.
+    # The Cache implementation reads the cached emails but the last, then
+    # hands off to the Perl implementation to read the last one again, along
+    # with the new data, and cache them. The new data may continue the last
+    # email (a blank line, or the rest of an email that was being written).
     $_CACHE->{$file_name}{'size'} = $size;
     $_CACHE->{$file_name}{'time_stamp'} = $time_stamp;
   }
@@ -175,122 +176,27 @@ sub _CACHED_LENGTH
 
 #-------------------------------------------------------------------------------
 
-# Returns the last bytes (at most $TAIL_LENGTH) before $end in the file, or
-# undef if they can't be read.
-my $TAIL_LENGTH = 4096;
-
-sub _READ_TAIL
-{
-  my $file_name = shift;
-  my $end = shift;
-
-  my $start = $end > $TAIL_LENGTH ? $end - $TAIL_LENGTH : 0;
-
-  return _READ_BYTES($file_name, $start, $end - $start);
-}
-
-#-------------------------------------------------------------------------------
-
-# Reads up to $length bytes at $offset in the file. Returns undef if the file
-# can't be read.
-sub _READ_BYTES
-{
-  my $file_name = shift;
-  my $offset = shift;
-  my $length = shift;
-
-  open my $file_handle, '<', $file_name or return undef; ## no critic (ProhibitExplicitReturnUndef)
-  binmode $file_handle;
-
-  my $bytes = '';
-  unless (seek($file_handle, $offset, 0) &&
-    defined read($file_handle, $bytes, $length))
-  {
-    close $file_handle;
-    return undef; ## no critic (ProhibitExplicitReturnUndef)
-  }
-
-  close $file_handle;
-
-  return $bytes;
-}
-
-#-------------------------------------------------------------------------------
-
-# A fingerprint of the bytes at the end of the cached part of the mailbox,
-# used to check that they haven't changed when the mailbox grows.
-sub _TAIL_FINGERPRINT
-{
-  my $tail = shift;
-
-  require Digest::MD5;
-
-  return Digest::MD5::md5_hex($tail);
-}
-
-#-------------------------------------------------------------------------------
-
-# Returns true if the mailbox seems to have changed only by having emails
-# appended to it since its cache entry was made, so that the cached emails
-# can still be used. The Perl implementation would also have to split the
-# whole mailbox at the end of the cached emails, so the new bytes must begin
-# with a "From " line, preceded by a blank line that doesn't end a "Begin
-# Included Message" or "Original Message" line. The Cache implementation
-# checks every cached email as it reads it as well.
-sub _WAS_APPENDED_TO
+# Returns true if the mailbox is bigger than the part that the cached emails
+# cover. If the mailbox was changed in some other way than by appending to it,
+# the Cache implementation will notice that a cached email no longer ends
+# where the next one starts.
+sub _MAILBOX_GREW
 {
   my $file_name = shift;
   my $size = shift;
-  my $endline = shift;
-
-  my $entry = $_CACHE->{$file_name};
-
-  return 0 unless defined $endline && defined $entry->{'fingerprint'} &&
-    defined $entry->{'end_line_number'};
 
   my $cached_length = _CACHED_LENGTH($file_name);
 
-  return 0 unless defined $cached_length && $size > $cached_length;
-
-  my $tail = _READ_TAIL($file_name, $cached_length);
-
-  unless (defined $tail &&
-    _TAIL_FINGERPRINT($tail) eq $entry->{'fingerprint'})
-  {
-    _dprint "The end of the cached emails has changed";
-    return 0;
-  }
-
-  return 0 unless $tail =~ /$endline$endline\z/;
-
-  # The same test as in Mail::Mbox::MessageParser::Perl::_read_rest_of_email,
-  # which looks at the last 200 bytes of the email
-  my $last_email_length = $entry->{'emails'}[-1]{'length'};
-  my $end_of_string = substr($tail, -($last_email_length < 200 ? $last_email_length : 200));
-  return 0 if $end_of_string =~
-    /$endline-----(?: Begin Included Message |Original Message)-----$endline[^\r\n]*(?:$endline)*$/i;
-
-  my $new_bytes = _READ_BYTES($file_name, $cached_length, $TAIL_LENGTH);
-
-  unless (defined $new_bytes &&
-    $new_bytes =~ /\A$Mail::Mbox::MessageParser::Config{'from_pattern'}/)
-  {
-    _dprint "The new part of the mailbox doesn't start with an email";
-    return 0;
-  }
-
-  return 1;
+  return defined $cached_length && $size > $cached_length;
 }
 
 #-------------------------------------------------------------------------------
 
 # Called by the Perl implementation when it has read and cached the last email
-# of the mailbox. Records what the next run needs to check whether the cache
-# entry can be used.
+# of the mailbox.
 sub _FINISH_ENTRY
 {
   my $file_name = shift;
-  my $end_line_number = shift;
 
   my $entry = $_CACHE->{$file_name};
 
@@ -299,21 +205,9 @@ sub _FINISH_ENTRY
 
   # The mailbox could have grown while it was read, so record the part that
   # the cached emails cover. If it's smaller than the mailbox, the next run
-  # will check whether the rest was appended.
+  # reads the last cached email again, along with the rest.
   $entry->{'size'} = defined $cached_length ? $cached_length : $stat[7];
   $entry->{'time_stamp'} = $stat[9];
-  $entry->{'end_line_number'} = $end_line_number;
-
-  my $tail = defined $cached_length ? _READ_TAIL($file_name, $cached_length) : undef;
-
-  if (defined $tail)
-  {
-    $entry->{'fingerprint'} = _TAIL_FINGERPRINT($tail);
-  }
-  else
-  {
-    delete $entry->{'fingerprint'};
-  }
 
   $entry->{'modified'} = 1;
 }

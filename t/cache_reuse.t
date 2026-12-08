@@ -17,7 +17,7 @@ eval { require Storable; };
 
 plan skip_all => 'Storable not installed' unless defined $Storable::VERSION;
 
-plan tests => 68;
+plan tests => 86;
 
 my $mailbox_filename = "$TEMPDIR/cache_reuse_mailbox";
 my (undef, $cache_filename) = File::Temp::tempfile(UNLINK => 1);
@@ -117,8 +117,7 @@ sub TestMailbox
   # ---------------------------------------------------------------------------
 
   {
-    # Appending something that doesn't start with an email (the last email
-    # grows) means that the mailbox is parsed again
+    # The new data can continue the last cached email, which is parsed again
     write_binary($mailbox_filename, $first_part);
     Parse($mailbox_filename, 1);
     ReloadCache();
@@ -126,15 +125,14 @@ sub TestMailbox
     AppendToMailbox("More text for the last email$nl$nl$second_part");
 
     my $result = Parse($mailbox_filename, 1);
-    is($result->{'implementation'}, 'Perl', 'Mailbox that grew otherwise is parsed again');
-    is_deeply($result->{'emails'}, Parse($mailbox_filename, 0)->{'emails'}, 'Emails are right');
+    is($result->{'implementation'}, 'Cache', 'Last email continued: uses the cache');
+    is_deeply($result->{'emails'}, Parse($mailbox_filename, 0)->{'emails'}, 'Last email continued: emails are right');
   }
 
   # ---------------------------------------------------------------------------
 
   {
-    # The last line of the mailbox must be blank, or the Perl implementation
-    # would not split the email there
+    # The mail server may write the blank line before the new email
     my $no_blank_line = $first_part;
     $no_blank_line =~ s/$nl$nl\z/$nl/;
 
@@ -142,29 +140,70 @@ sub TestMailbox
     Parse($mailbox_filename, 1);
     ReloadCache();
 
-    AppendToMailbox($second_part);
+    AppendToMailbox("$nl$second_part");
 
     my $result = Parse($mailbox_filename, 1);
-    is($result->{'implementation'}, 'Perl', 'No blank line before the new email: parsed again');
-    is_deeply($result->{'emails'}, Parse($mailbox_filename, 0)->{'emails'}, 'Emails are right');
+    is($result->{'implementation'}, 'Cache', 'Blank line written with the new email: uses the cache');
+    is_deeply($result->{'emails'}, $expected->{'emails'}, 'Blank line written with the new email: emails are right');
+
+    # Without a blank line, the Perl implementation doesn't start a new email
+    write_binary($mailbox_filename, $no_blank_line);
+    Parse($mailbox_filename, 1);
+    ReloadCache();
+
+    AppendToMailbox($second_part);
+
+    $result = Parse($mailbox_filename, 1);
+    is($result->{'implementation'}, 'Cache', 'No blank line: uses the cache');
+    is_deeply($result->{'emails'}, Parse($mailbox_filename, 0)->{'emails'}, 'No blank line: emails are right');
   }
 
   # ---------------------------------------------------------------------------
 
   {
-    # A change near the end of the cached emails means that the mailbox is
-    # parsed again
+    # An email that was only partly written when it was cached is read again
+    # once the rest is written
+    write_binary($mailbox_filename, $first_part . substr($second_part, 0, 100));
+    Parse($mailbox_filename, 1);
+    ReloadCache();
+
+    AppendToMailbox(substr($second_part, 100));
+
+    my $result = Parse($mailbox_filename, 1);
+    is($result->{'implementation'}, 'Cache', 'Partly written email: uses the cache');
+    is_deeply($result->{'emails'}, $expected->{'emails'}, 'Partly written email: emails are right');
+
+    ReloadCache();
+
+    $result = Parse($mailbox_filename, 1);
+    is($result->{'switched'}, 0, 'Partly written email: cache is complete');
+    is_deeply($result->{'emails'}, $expected->{'emails'}, 'Partly written email: cached emails are right');
+  }
+
+  # ---------------------------------------------------------------------------
+
+  {
+    # Shortening an email and appending another one is noticed when the
+    # cached emails no longer match the mailbox
     write_binary($mailbox_filename, $first_part);
     Parse($mailbox_filename, 1);
     ReloadCache();
 
-    my $changed = $first_part;
-    substr($changed, -20, 1) = substr($changed, -20, 1) eq 'x' ? 'y' : 'x';
-    write_binary($mailbox_filename, $changed . $second_part);
+    my @emails = map { $_->[4] } @{ Parse($mailbox_filename, 0)->{'emails'} };
+    $emails[1] =~ s/\A([^\n]*\n)[^\n]*\n/$1/ or die;
+    write_binary($mailbox_filename,
+      $expected->{'prologue'} . join('', @emails) . $second_part);
 
     my $result = Parse($mailbox_filename, 1);
-    is($result->{'implementation'}, 'Perl', 'Changed end of mailbox: parsed again');
-    is_deeply($result->{'emails'}, Parse($mailbox_filename, 0)->{'emails'}, 'Emails are right');
+    is($result->{'implementation'}, 'Cache', 'Shortened email: starts with the cache');
+    is($result->{'switched'}, 1, 'Shortened email: switches to Perl');
+    is_deeply($result->{'emails'}, Parse($mailbox_filename, 0)->{'emails'}, 'Shortened email: emails are right');
+
+    ReloadCache();
+
+    $result = Parse($mailbox_filename, 1);
+    is($result->{'switched'}, 0, 'Shortened email: cache was fixed');
+    is_deeply($result->{'emails'}, Parse($mailbox_filename, 0)->{'emails'}, 'Shortened email: fixed cache is right');
   }
 
   # ---------------------------------------------------------------------------
@@ -186,13 +225,9 @@ sub TestMailbox
     ReloadCache();
 
     $result = Parse($mailbox_filename, 1);
-    is($result->{'implementation'}, 'Perl', 'Bad cache entry was thrown away');
-
-    ReloadCache();
-
-    $result = Parse($mailbox_filename, 1);
-    is($result->{'implementation'}, 'Cache', 'Cache was made again');
-    is($result->{'switched'}, 0, 'New cache is right');
+    is($result->{'implementation'}, 'Cache', 'Bad cache entry: cache was fixed');
+    is($result->{'switched'}, 0, 'Bad cache entry: fixed cache covers the mailbox');
+    is_deeply($result->{'emails'}, $expected->{'emails'}, 'Bad cache entry: fixed cache is right');
   }
 
   # ---------------------------------------------------------------------------

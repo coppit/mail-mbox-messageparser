@@ -3,13 +3,14 @@ Revision history for Mail-Mbox-MessageParser
 1.5300  Not Released
   - Ignore a cache made by a different version of the module, so that a fix
     to the parsing isn't hidden by an old cache.
-  - Keep using the cache for a mailbox that emails were appended to, and parse
-    only the new emails. Before, any change to the mailbox meant parsing it all
-    again. The cache is used only if the new data starts a new email after a
-    blank line, and the end of the cached part hasn't changed.
-  - Check that each cached email ends where the next one starts. If one
-    doesn't, switch to the Perl implementation at that email, and throw away
-    the cache for the mailbox.
+  - Keep using the cache for a mailbox that grew, and parse only the last
+    cached email and the new data. The last email is parsed again because it
+    may have been only partly written when it was cached, or the new data may
+    continue it, for example with a blank line. Before, any change to the
+    mailbox meant parsing it all again.
+  - To detect other changes to a mailbox, check that each cached email ends
+    where the next one starts. If one doesn't, switch to the Perl
+    implementation at that email, which caches it and the emails after it.
 
 1.5201  2026-12-07
   - A multipart message without a closing boundary now ends at the next
