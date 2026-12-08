@@ -326,7 +326,7 @@ sub InitializeCache
   my $filename = shift;
   my $file_type = shift;
 
-  Mail::Mbox::MessageParser::SETUP_CACHE({'file_name' => "$TEMPDIR/cache"});
+  Mail::Mbox::MessageParser::SETUP_CACHE({'directory' => "$TEMPDIR/cache"});
   Mail::Mbox::MessageParser::MetaInfo::CLEAR_CACHE();
 
   my $filehandle;
@@ -363,7 +363,7 @@ sub ParseFile
   my $file_handle;
   $file_handle = new FileHandle($filename) if $file_type eq 'Filehandle';
 
-  Mail::Mbox::MessageParser::SETUP_CACHE({'file_name' => "$TEMPDIR/cache"})
+  Mail::Mbox::MessageParser::SETUP_CACHE({'directory' => "$TEMPDIR/cache"})
     if $enable_cache;
 
   my $folder_reader =

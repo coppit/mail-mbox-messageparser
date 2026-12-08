@@ -11,6 +11,22 @@ Revision history for Mail-Mbox-MessageParser
   - To detect other changes to a mailbox, check that each cached email ends
     where the next one starts. If one doesn't, switch to the Perl
     implementation at that email, which caches it and the emails after it.
+  - Keep the cache in a directory, with a file for each mailbox, so that a
+    run reads and writes only the cache of the mailboxes it uses. Pass the
+    directory to SETUP_CACHE as "directory". A program that passes a cache
+    file name ("file_name") gets a warning and no caching.
+  - Write a mailbox's cache file as soon as the mailbox has been read to the
+    end, and drop its entry from memory. Before, the cache of every mailbox
+    stayed in memory until the program exited, and an interrupted run cached
+    nothing.
+  - Write a cache file by writing a temporary file in the cache directory
+    and renaming it into place, so that programs writing the same cache file
+    at the same time can't corrupt it, and a reader never sees a partly
+    written file. The last writer wins.
+  - Remove $Mail::Mbox::MessageParser::UPDATING_CACHE. It was set while any
+    mailbox was being cached, which didn't say which one.
+  - A folder reader that stops before the end of its mailbox no longer keeps
+    the other mailboxes from using or updating their caches.
   - Parse multipart emails about 3 times faster. The read buffer kept every
     email since the last time the search for the next email ran out of data,
     and for multipart emails it grew to megabytes. Each multipart email also

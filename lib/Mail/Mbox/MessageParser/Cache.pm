@@ -25,6 +25,10 @@ sub _WRITE_CACHE;
 sub _INITIALIZE_ENTRY;
 sub _INVALIDATE_ENTRY;
 sub _RESET_ENTRY;
+*_READ_ENTRY = \&Mail::Mbox::MessageParser::MetaInfo::_READ_ENTRY;
+*_FORGET_ENTRY = \&Mail::Mbox::MessageParser::MetaInfo::_FORGET_ENTRY;
+sub _READ_ENTRY;
+sub _FORGET_ENTRY;
 
 *_DEBUG = \$Mail::Mbox::MessageParser::_DEBUG;
 *_dprint = \&Mail::Mbox::MessageParser::_dprint;
@@ -40,7 +44,7 @@ sub new
   carp "Need file_handle option" unless defined $self->{'file_handle'};
 
   carp "Call SETUP_CACHE() before calling new()"
-    unless exists $Mail::Mbox::MessageParser::MetaInfo::_CACHE_OPTIONS{'file_name'};
+    unless exists $Mail::Mbox::MessageParser::MetaInfo::_CACHE_OPTIONS{'directory'};
 
   bless ($self, __PACKAGE__);
 
@@ -98,7 +102,7 @@ sub _read_prologue
 
     my @stat = stat $self->{'file_name'};
     _RESET_ENTRY($self->{'file_name'}, $stat[7], $stat[9]);
-    $Mail::Mbox::MessageParser::MetaInfo::UPDATING_CACHE = 1;
+    $_CACHE->{$self->{'file_name'}}{'updating'} = 1;
 
     seek $self->{'file_handle'}, 0, 0;
     $self->{'prologue'} = '';
@@ -147,7 +151,7 @@ sub _switch_to_perl
   if ($cache_new_emails)
   {
     $#{ $_CACHE->{$file_name}{'emails'} } = $email_number - 1;
-    $Mail::Mbox::MessageParser::MetaInfo::UPDATING_CACHE = 1;
+    $_CACHE->{$file_name}{'updating'} = 1;
   }
   else
   {
@@ -176,6 +180,20 @@ sub read_next_email
   my $self = shift;
 
   my $file_name = $self->{'file_name'};
+
+  if ($self->end_of_file())
+  {
+    # Nothing more to read from the cache entry. Free its memory.
+    my $entry = $_CACHE->{$file_name};
+    _FORGET_ENTRY($file_name)
+      if defined $entry && !$entry->{'modified'} && !$entry->{'updating'};
+
+    return undef; ## no critic (ProhibitExplicitReturnUndef)
+  }
+
+  # Another reader of this mailbox may have dropped the entry from memory
+  _READ_ENTRY($file_name);
+
   my $emails = $_CACHE->{$file_name}{'emails'};
   my $email_number = $self->{'email_number'};
 
@@ -189,8 +207,6 @@ sub read_next_email
 
     return $self->read_next_email();
   }
-
-  return undef if $self->end_of_file(); ## no critic (ProhibitExplicitReturnUndef)
 
   # If the mailbox grew, the last cached email may have been incomplete, or
   # the new data may continue it. Read it and the new emails with the Perl
@@ -246,7 +262,7 @@ sub read_next_email
 	  my $current_time = localtime;
 		my $email_last_modified_time = localtime((stat($self->{'file_name'}))[9]);
 		my $cache_last_modified_time =
-			localtime((stat($Mail::Mbox::MessageParser::MetaInfo::_CACHE_OPTIONS{'file_name'}))[9]);
+			localtime((stat(Mail::Mbox::MessageParser::MetaInfo::_CACHE_FILE($self->{'file_name'})))[9]);
 
 		die <<EOF;
 Cache data not validated. This should not occur. Please send an email to
@@ -256,7 +272,7 @@ Debugging info:
 - Current time: $current_time
 - Email file: $self->{'file_name'}
 - Email file last modified time: $email_last_modified_time
-- Cache file: $Mail::Mbox::MessageParser::MetaInfo::_CACHE_OPTIONS{'file_name'}
+- Cache file: @{[ Mail::Mbox::MessageParser::MetaInfo::_CACHE_FILE($self->{'file_name'}) ]}
 - Cache file last modified time: $cache_last_modified_time
 - Email number: $self->{'email_number'}
 - Email line number: $self->{'email_line_number'}
@@ -310,7 +326,7 @@ Mail::Mbox::MessageParser::Cache - A cache-based mbox folder reader
 
   # Set up cache
   Mail::Mbox::MessageParser::SETUP_CACHE(
-    { 'file_name' => '/tmp/cache' } );
+    { 'directory' => "$ENV{HOME}/.cache/myprogram" } );
 
   my $folder_reader =
     new Mail::Mbox::MessageParser( {
@@ -320,9 +336,6 @@ Mail::Mbox::MessageParser::Cache - A cache-based mbox folder reader
     } );
 
   die $folder_reader unless ref $folder_reader;
-  
-  warn "No cached information"
-    if $Mail::Mbox::MessageParser::Cache::UPDATING_CACHE;
 
   # Any newlines or such before the start of the first email
   my $prologue = $folder_reader->prologue;

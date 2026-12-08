@@ -20,9 +20,9 @@ plan skip_all => 'Storable not installed' unless defined $Storable::VERSION;
 plan tests => 86;
 
 my $mailbox_filename = "$TEMPDIR/cache_reuse_mailbox";
-my (undef, $cache_filename) = File::Temp::tempfile(UNLINK => 1);
+my $cache_directory = File::Temp::tempdir(CLEANUP => 1);
 
-Mail::Mbox::MessageParser::SETUP_CACHE({'file_name' => $cache_filename});
+Mail::Mbox::MessageParser::SETUP_CACHE({'directory' => $cache_directory});
 
 foreach my $source_filename ('t/mailboxes/mailarc-1.txt', 't/mailboxes/mailarc-1-dos.txt')
 {
@@ -65,6 +65,7 @@ sub TestMailbox
 
   {
     # A cache made by another version is ignored
+    my $cache_filename = Mail::Mbox::MessageParser::MetaInfo::_CACHE_FILE($mailbox_filename);
     my $data = Storable::retrieve($cache_filename);
     $data->{'module_version'} = '0.01';
     Storable::store($data, $cache_filename);
@@ -79,8 +80,7 @@ sub TestMailbox
     Mail::Mbox::MessageParser::MetaInfo::WRITE_CACHE();
     Storable::store({ $mailbox_filename => { 'size' => 0 } }, $cache_filename);
 
-    $Mail::Mbox::MessageParser::MetaInfo::_CACHE = {};
-    Mail::Mbox::MessageParser::SETUP_CACHE({'file_name' => $cache_filename});
+    ReadCache();
 
     $result = Parse($mailbox_filename, 1);
     is($result->{'implementation'}, 'Perl', 'Cache without a version is ignored');
@@ -104,7 +104,7 @@ sub TestMailbox
     my $result = Parse($mailbox_filename, 1);
     is($result->{'implementation'}, 'Cache', 'Appended mailbox uses the cache');
     is_deeply($result->{'emails'}, $expected->{'emails'}, 'Emails of the appended mailbox are right');
-    is($Mail::Mbox::MessageParser::MetaInfo::UPDATING_CACHE, 0, 'Cache is complete');
+    ok(-f Mail::Mbox::MessageParser::MetaInfo::_CACHE_FILE($mailbox_filename), 'Cache is written at the end of the mailbox');
 
     ReloadCache();
 
@@ -215,6 +215,7 @@ sub TestMailbox
     Parse($mailbox_filename, 1);
     ReloadCache();
 
+    Mail::Mbox::MessageParser::MetaInfo::_READ_ENTRY($mailbox_filename);
     $Mail::Mbox::MessageParser::MetaInfo::_CACHE->{$mailbox_filename}{'emails'}[2]{'length'}++;
 
     my $result = Parse($mailbox_filename, 1);
@@ -234,6 +235,7 @@ sub TestMailbox
 
   {
     # Same for the last email, which must end at the end of the mailbox
+    Mail::Mbox::MessageParser::MetaInfo::_READ_ENTRY($mailbox_filename);
     $Mail::Mbox::MessageParser::MetaInfo::_CACHE->{$mailbox_filename}{'emails'}[-1]{'length'}--;
 
     my $result = Parse($mailbox_filename, 1);
@@ -250,6 +252,7 @@ sub TestMailbox
     Parse($mailbox_filename, 1);
     ReloadCache();
 
+    Mail::Mbox::MessageParser::MetaInfo::_READ_ENTRY($mailbox_filename);
     $Mail::Mbox::MessageParser::MetaInfo::_CACHE->{$mailbox_filename}{'emails'}[0]{'offset'} += 3;
 
     my $result = Parse($mailbox_filename, 1);
@@ -291,8 +294,18 @@ sub TestMailbox
 sub ReloadCache
 {
   Mail::Mbox::MessageParser::MetaInfo::WRITE_CACHE();
-  $Mail::Mbox::MessageParser::MetaInfo::_CACHE = {};
-  Mail::Mbox::MessageParser::SETUP_CACHE({'file_name' => $cache_filename});
+  ReadCache();
+}
+
+# ---------------------------------------------------------------------------
+
+# Forgets the cache in memory, so that it is read again from the cache files
+sub ReadCache
+{
+  # Setting up another directory and then this one again starts over
+  my $other_directory = File::Temp::tempdir(CLEANUP => 1);
+  Mail::Mbox::MessageParser::SETUP_CACHE({'directory' => $other_directory});
+  Mail::Mbox::MessageParser::SETUP_CACHE({'directory' => $cache_directory});
 }
 
 # ---------------------------------------------------------------------------
