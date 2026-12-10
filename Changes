@@ -1,5 +1,8 @@
 Revision history for Mail-Mbox-MessageParser
 
+1.5301  Not Released
+  - Move the TODO items to GitHub issues and remove the TODO file
+
 1.5300  2026-12-08
   - Ignore a cache made by a different version of the module, so that a fix
     to the parsing isn't hidden by an old cache.
