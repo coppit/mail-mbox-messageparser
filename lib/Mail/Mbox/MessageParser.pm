@@ -482,33 +482,6 @@ sub _IS_COMPRESSED_TYPE
 
 #-----------------------------------------------------------------------------------------------------------------------
 
-# Simulates open(FOO, "-|"). See "man perlfork" for details.
-sub _pipe_from_fork
-{
-  my $parent = shift;
-
-  my $child = FileHandle::Unget->new;
-
-  pipe $parent, $child or die;
-
-  my $pid = fork();
-  return undef unless defined $pid; ## no critic (ProhibitExplicitReturnUndef)
-
-  if ($pid)
-  {
-    close $child;
-  }
-  else
-  {
-    close $parent;
-    open(STDOUT, '>&=', fileno($child)) or die;
-  }
-
-  return $pid;
-}
-
-#-----------------------------------------------------------------------------------------------------------------------
-
 sub _DO_WINDOWS_DECOMPRESSION
 {
   my $file_handle = shift;
@@ -555,13 +528,13 @@ sub _DO_NONWINDOWS_DECOMPRESSION
 
   _dprint "Calling \"$filter_command\" to decompress filehandle";
 
-  my $decompressed_file_handle = FileHandle::Unget->new;
-  my $pid = _pipe_from_fork($decompressed_file_handle);
+  # Fork a child process whose standard output is read through $decompressed_output
+  my $pid = open(my $decompressed_output, '-|');
 
   unless (defined($pid))
   {
     $file_handle->close();
-    die "Can't fork to decompress file handle";
+    die "Can't fork to decompress file handle: $!";
   }
 
   # The child feeds all of the data to the decompressor, which writes to the parent. Other methods such as open2 would
@@ -587,6 +560,8 @@ sub _DO_NONWINDOWS_DECOMPRESSION
 
     POSIX::_exit($opened ? 0 : 1);
   }
+
+  my $decompressed_file_handle = FileHandle::Unget->new($decompressed_output);
 
   binmode $decompressed_file_handle;
 
