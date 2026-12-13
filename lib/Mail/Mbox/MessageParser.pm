@@ -753,37 +753,6 @@ sub read_next_email
 
 #-----------------------------------------------------------------------------------------------------------------------
 
-# Returns the header lines of the email header which have the given name, such as 'From:', 'Received:' or 'From '.
-# Folded lines are returned whole, with their line endings. In list context all of them are returned, and otherwise
-# the first. 'From' (with no colon or space) also matches the Gnus headers 'X-From-Line:' and 'X-Draft-From:'.
-sub _GET_HEADER_FIELD
-{
-  my $email_header = shift;
-  my $header_name = shift;
-  my $endline = shift;
-
-  die unless ref $email_header;
-
-  if ($header_name =~ /^From$/i &&
-      $$email_header =~ /^((?:From\s|X-From-Line:|X-Draft-From:).*$endline(\s.*$endline)*)/im)
-  {
-    return wantarray ? ($1) : $1;
-  }
-
-  my @matches = $$email_header =~ /^($header_name\s.*$endline(?:\s.*$endline)*)/igm;
-
-  return wantarray ? @matches : shift @matches if @matches;
-
-  if (lc $header_name eq 'from ' && $$email_header =~ /^(From\s.*$endline(\s.*$endline)*)/im)
-  {
-    return wantarray ? ($1) : $1;
-  }
-
-  return undef; ## no critic (ProhibitExplicitReturnUndef)
-}
-
-#-----------------------------------------------------------------------------------------------------------------------
-
 1;
 __END__
 

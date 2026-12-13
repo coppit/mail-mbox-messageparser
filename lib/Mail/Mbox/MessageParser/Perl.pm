@@ -151,13 +151,9 @@ sub read_next_email
     my $email_header = substr($self->{'READ_BUFFER'}, $self->{'START_OF_EMAIL'},
                               $self->{'START_OF_BODY'} - $self->{'START_OF_EMAIL'});
 
-    my $content_length =
-      Mail::Mbox::MessageParser::_GET_HEADER_FIELD(\$email_header, 'Content-Length:', $self->{'endline'});
-
-    if (defined $content_length)
+    if ($email_header =~ /^Content-Length:[ \t]*(\d+)/im)
     {
-      $content_length =~ s/Content-Length: *(\d+).*/$1/i;
-      pos($self->{'READ_BUFFER'}) = $self->{'START_OF_BODY'} + $content_length;
+      pos($self->{'READ_BUFFER'}) = $self->{'START_OF_BODY'} + $1;
     }
     else
     {
