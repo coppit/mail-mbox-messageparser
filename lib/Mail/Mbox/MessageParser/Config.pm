@@ -5,21 +5,26 @@ use strict;
 use warnings;
 
 our $VERSION = '0.0104';
+
 our %Config;
 
-# The environment as it was when the module was loaded. Programs are looked
-# for later, when they are first needed, but with these settings.
+#-----------------------------------------------------------------------------------------------------------------------
+
+# The environment as it was when the module was loaded. Programs are looked for later, when they are first needed, but
+# with these settings.
 my %LOAD_ENV = map { $_ => $ENV{$_} } grep { /^MMMP_|^PATH$/ } keys %ENV;
 
-# Find a program. An environment variable such as MMMP_GZIP overrides the
-# search: set it to the program's path to use that program, or to an empty
-# string to disable it. Otherwise the program is looked for in the PATH with
-# IPC::Cmd's can_run(). Returns undef if it isn't found.
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Finds a program. An environment variable such as MMMP_GZIP overrides the search: set it to the program's path to use
+# that program, or to an empty string to disable it. Otherwise the program is looked for in the PATH with IPC::Cmd's
+# can_run(). Returns undef if it isn't found.
 sub _find_program
 {
   my $name = shift;
 
   my $variable = 'MMMP_' . uc $name;
+
   if (defined $LOAD_ENV{$variable})
   {
     return $LOAD_ENV{$variable} eq '' ? undef : $LOAD_ENV{$variable};
@@ -27,17 +32,19 @@ sub _find_program
 
   local $ENV{'PATH'} = $LOAD_ENV{'PATH'};
 
-  # Loading IPC::Cmd and calling can_run() takes about 0.09s of CPU, more than
-  # parsing a small mailbox, so it is only done when a program is needed.
+  # Loading IPC::Cmd and calling can_run() takes about 0.09s of CPU, more than parsing a small mailbox, so it is only
+  # done when a program is needed.
   require IPC::Cmd;
 
-  # Older versions of IPC::Cmd return an empty string, not undef, when the
-  # program isn't found
+  # Older versions of IPC::Cmd return an empty string, not undef, when the program isn't found
   my $path = IPC::Cmd::can_run($name);
+
   return defined $path && $path ne '' ? $path : undef;
 }
 
-# The programs are looked for the first time each one is used, and the result
+#-----------------------------------------------------------------------------------------------------------------------
+
+# The programs, by the file type or job they are used for. Each is looked for the first time it is used, and the result
 # is kept. See Mail::Mbox::MessageParser::Config::Programs below.
 tie my %programs, 'Mail::Mbox::MessageParser::Config::Programs', (
   'bzip' => 'bzip2',
@@ -53,17 +60,20 @@ tie my %programs, 'Mail::Mbox::MessageParser::Config::Programs', (
 $programs{'grep'} = undef;
 
 %Mail::Mbox::MessageParser::Config = (
+  # The paths of the external programs, or undef for those that aren't available
   'programs' => \%programs,
 
+  # The most bytes to read from the start of a file to decide whether it's a mailbox and which line endings it uses
   'max_testchar_buffer_size' => 1048576,
 
+  # How many bytes the Perl implementation reads at a time. 0 reads the whole mailbox at once.
   'read_chunk_size' => 65536,
 
-  # How far past a "From " line to look for more boundary lines of a
-  # multipart message, before deciding that the message has no closing
-  # boundary and ends at that "From " line
+  # How far past a "From " line to look for more boundary lines of a multipart message, before deciding that the
+  # message has no closing boundary and ends at that "From " line
   'max_multipart_lookahead' => 1048576,
 
+  # The pattern for the "From " line that starts each email. $1 must hold the whole line.
   'from_pattern' => q/(?mx)^
     (From\s
       # Skip names, months, days
@@ -75,39 +85,46 @@ $programs{'grep'} = undef;
       # smail compatibility
       (\sremote\sfrom\s.*)?
     )/,
-
 );
 
-# --------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
-# A hash of program locations that finds each program on its first lookup.
-# Storing a value replaces the lookup.
+# A hash of program locations that finds each program on its first lookup. Storing a value replaces the lookup.
 package Mail::Mbox::MessageParser::Config::Programs;
 
 sub TIEHASH
 {
   my ($class, %names) = @_;
 
-  return bless { 'names' => \%names, 'paths' => {} }, $class;
+  return bless { 'names' => \%names, 'paths' => {}, 'keys' => [] }, $class;
 }
+
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub FETCH
 {
   my ($self, $key) = @_;
 
-  $self->{'paths'}{$key} =
-    Mail::Mbox::MessageParser::Config::_find_program($self->{'names'}{$key})
-    if !exists $self->{'paths'}{$key} && exists $self->{'names'}{$key};
+  if (!exists $self->{'paths'}{$key} && exists $self->{'names'}{$key})
+  {
+    $self->{'paths'}{$key} = Mail::Mbox::MessageParser::Config::_find_program($self->{'names'}{$key});
+  }
 
   return $self->{'paths'}{$key};
 }
+
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub STORE
 {
   my ($self, $key, $value) = @_;
 
   $self->{'paths'}{$key} = $value;
+
+  return;
 }
+
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub EXISTS
 {
@@ -116,13 +133,18 @@ sub EXISTS
   return exists $self->{'paths'}{$key} || exists $self->{'names'}{$key};
 }
 
+#-----------------------------------------------------------------------------------------------------------------------
+
 sub DELETE
 {
   my ($self, $key) = @_;
 
   delete $self->{'names'}{$key};
+
   return delete $self->{'paths'}{$key};
 }
+
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub CLEAR
 {
@@ -130,7 +152,11 @@ sub CLEAR
 
   %{$self->{'names'}} = ();
   %{$self->{'paths'}} = ();
+
+  return;
 }
+
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub FIRSTKEY
 {
@@ -142,6 +168,8 @@ sub FIRSTKEY
   return shift @{$self->{'keys'}};
 }
 
+#-----------------------------------------------------------------------------------------------------------------------
+
 sub NEXTKEY
 {
   my $self = shift;
@@ -149,8 +177,9 @@ sub NEXTKEY
   return shift @{$self->{'keys'}};
 }
 
-1;
+#-----------------------------------------------------------------------------------------------------------------------
 
+1;
 __END__
 
 # --------------------------------------------------------------------------
