@@ -24,6 +24,7 @@ t/bzip2.t
 t/cache_directory.t
 t/cache_reuse.t
 t/chunk_boundary.t
+t/content_length.t
 t/dos_chunk_boundary.t
 t/endline.t
 t/filehandle_compressed.t

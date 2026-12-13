@@ -157,7 +157,7 @@ sub read_next_email
     if (defined $content_length)
     {
       $content_length =~ s/Content-Length: *(\d+).*/$1/i;
-      pos($self->{'READ_BUFFER'}) = $self->{'START_OF_EMAIL'} + $content_length;
+      pos($self->{'READ_BUFFER'}) = $self->{'START_OF_BODY'} + $content_length;
     }
     else
     {
