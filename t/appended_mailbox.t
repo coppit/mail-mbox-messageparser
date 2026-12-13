@@ -15,7 +15,7 @@ use FileHandle;
 
 eval 'require Storable;';
 
-plan (tests => 6 );
+plan (tests => 8 );
 
 my $source_filename = 't/mailboxes/mailarc-1.txt';
 my $mailbox_filename = "$TEMPDIR/tempmailbox";
@@ -90,6 +90,18 @@ SKIP:
 
 	TestModifiedMailbox($source_filename,$mailbox_filename,0,1,
 		GetSecondPart2($source_filename));
+}
+
+foreach my $initialize (\&InitializeMailbox1, \&InitializeMailbox2)
+{
+	print "Testing modified mailbox with Perl implementation, reading it all at once\n";
+
+	local $Mail::Mbox::MessageParser::Config{'read_chunk_size'} = 0;
+
+	$initialize->($source_filename,$mailbox_filename);
+
+	TestModifiedMailbox($source_filename,$mailbox_filename,0,0,
+		$initialize == \&InitializeMailbox1 ? GetSecondPart1($source_filename) : GetSecondPart2($source_filename));
 }
 
 # ---------------------------------------------------------------------------

@@ -575,8 +575,9 @@ sub _read_chunk
 
     return 0 if eof $self->{'file_handle'};
 
-    # <$self->{'file_handle'}> doesn't work, so we use readline
-    $self->{'READ_BUFFER'} = readline($self->{'file_handle'});
+    # <$self->{'file_handle'}> doesn't work, so we use readline. Appending keeps the email being read if the mailbox
+    # grew.
+    $self->{'READ_BUFFER'} .= readline($self->{'file_handle'});
     pos($self->{'READ_BUFFER'}) = $search_position;
 
     return 1;
