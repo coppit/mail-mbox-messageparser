@@ -26,6 +26,8 @@ Revision history for Mail-Mbox-MessageParser
     instead of tabs, and no checks for Storable
   - Remove parse_test.pl and announce.sample, leftovers from development
     and SourceForge announcements
+  - Rewrite the description in the documentation, and add an ALTERNATIVES
+    section comparing Email::Folder::Mbox, Mail::Box and Mail::MboxParser
 
 1.5300  2026-12-08
   - Ignore a cache made by a different version of the module, so that a fix

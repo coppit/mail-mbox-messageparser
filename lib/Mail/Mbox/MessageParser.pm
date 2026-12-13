@@ -799,26 +799,18 @@ Mail::Mbox::MessageParser - A fast and simple mbox folder reader
 
 =head1 DESCRIPTION
 
-This module implements a fast but simple mbox folder reader. One of three
-implementations (Cache, Grep, Perl) will be used depending on the wishes of the
-user and the system configuration. The first implementation is a cached-based
-one which stores email information about mailboxes on the file system.
-Subsequent accesses will be faster because no analysis of the mailbox will be
-needed. The second implementation is one based on GNU grep, and is
-significantly faster than the Perl version for mailboxes which contain very
-large (10MB) emails. The final implementation is a fast Perl-based one which
-should always be applicable.
+This module reads the emails in an mbox mailbox one at a time, as fast as it
+can. It splits the mailbox into emails, but doesn't parse the emails. It reads
+mailboxes compressed with bzip2, gzip, lzip or xz, and mailboxes with DOS line
+endings, and it keeps a multipart email whole when one of its parts has a
+"From " line, such as a forwarded email.
 
-The Cache implementation is about 6 times faster than the standard Perl
-implementation. The Grep implementation is about 4 times faster than the
-standard Perl implementation. If you have GNU grep, it's best to enable both
-the Cache and Grep implementations. If the cache information is available,
-you'll get very fast speeds. Otherwise, you'll take about a 1/3 performance
-hit when the Grep version is used instead.
-
-The overriding requirement for this module is speed. If you wish more
-sophisticated parsing, use Mail::MboxParser (which is based on this module) or
-Mail::Box.
+There are two implementations, and I<new()> picks one. The Perl
+implementation parses the mailbox. The cache implementation uses the offset
+and length of each email that the Perl implementation found the last time it
+read the mailbox, and is about two and a half times as fast. See
+I<SETUP_CACHE()>. A third implementation, which used GNU grep to find the
+emails, is disabled.
 
 
 =head2 METHODS AND FUNCTIONS
@@ -994,8 +986,40 @@ http://grepmail.sf.net/ for previous versions of grepmail which included early
 versions of this code.
 
 
+=head1 ALTERNATIVES
+
+Other modules that read mbox mailboxes do more with them, but are slower, and
+don't read compressed mailboxes or give each email's line number:
+
+=over 4
+
+=item L<Email::Folder::Mbox>
+
+Returns the text of each email. It also reads mailboxes whose emails are
+delimited by their Content-Length headers (mboxcl2), and can remove the ">"
+from ">From " lines (mboxrd). It takes about twice as long as this module.
+
+=item L<Mail::Box>
+
+A library for mail folders of many kinds (mbox, Maildir, MH, IMAP and more),
+which parses each email into its header and body, and can change and write
+folders. It takes about eight times as long as this module.
+
+=item L<Mail::MboxParser>
+
+Parses each email into header fields, body and attachments, and uses this
+module to split the mailbox if it is installed. It hasn't been released since
+2005.
+
+=back
+
+Email::Folder::Mbox and Mail::Box also take a "From " line after a blank line
+inside an email, such as one in a forwarded email, as the start of a new email
+more often than this module does.
+
+
 =head1 SEE ALSO
 
-Mail::MboxParser, Mail::Box
+L<Email::Folder::Mbox>, L<Mail::Box>, L<Mail::MboxParser>
 
 =cut
