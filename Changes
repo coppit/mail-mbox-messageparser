@@ -7,6 +7,9 @@ Revision history for Mail-Mbox-MessageParser
     and comments without history
   - Fix the examples in the documentation, which used indirect object syntax
     and had a stray semicolon after "while"
+  - Fix new() changing and blessing the caller's options hash, which made
+    a second parser created with the same hash read the first one's file
+    handle
 
 1.5300  2026-12-08
   - Ignore a cache made by a different version of the module, so that a fix

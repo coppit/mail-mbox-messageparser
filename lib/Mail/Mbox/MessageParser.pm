@@ -56,6 +56,9 @@ sub new
 {
   my ($proto, $options, $cache_options) = @_;
 
+  # The options become the parser object, so copy them rather than change the caller's hash
+  $options = { %$options };
+
   carp "You must provide either a file name or a file handle"
     unless defined $options->{'file_name'} || defined $options->{'file_handle'};
 

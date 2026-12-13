@@ -57,6 +57,7 @@ t/mailboxes/separators2.sep
 t/no_warnings.t
 t/number.t
 t/offset.t
+t/options.t
 t/prologue.t
 t/reset.t
 t/separators.t
