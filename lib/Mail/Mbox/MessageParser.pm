@@ -4,7 +4,6 @@ use 5.008001;
 use strict;
 use warnings;
 
-use Carp;
 use File::Spec;
 use File::Temp;
 use FileHandle::Unget;
@@ -60,7 +59,7 @@ sub new
   # The options become the parser object, so copy them rather than change the caller's hash
   $options = { %$options };
 
-  carp "You must provide either a file name or a file handle"
+  return 'You must provide either a file name or a file handle'
     unless defined $options->{'file_name'} || defined $options->{'file_handle'};
 
   # The cache and grep implementations need a file name

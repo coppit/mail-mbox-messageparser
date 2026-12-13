@@ -1,11 +1,12 @@
 #!/usr/bin/perl
 
-# Test that new() leaves the caller's options alone, so that they can be used again for another mailbox
+# Test that new() leaves the caller's options alone, so that they can be used again for another mailbox, and that
+# missing options are reported as errors
 
 use strict;
 use warnings;
 
-use Test::More tests => 3;
+use Test::More tests => 6;
 
 use Mail::Mbox::MessageParser;
 
@@ -32,3 +33,10 @@ open my $mailbox, '<', 't/mailboxes/mailarc-2.txt' or die "Can't open t/mailboxe
 my $first_line = <$mailbox>;
 
 is((split /^/, $$email)[0], $first_line, 'The options can be used again for another mailbox');
+
+my @warnings;
+local $SIG{'__WARN__'} = sub { push @warnings, @_ };
+
+ok(!ref Mail::Mbox::MessageParser->new({ 'enable_cache' => 0 }), 'new() without a file name or handle fails');
+isnt(Mail::Mbox::MessageParser::SETUP_CACHE({}), 'ok', 'SETUP_CACHE() without a directory fails');
+is_deeply(\@warnings, [], 'without warnings');

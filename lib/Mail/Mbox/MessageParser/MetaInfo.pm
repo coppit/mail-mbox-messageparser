@@ -4,7 +4,6 @@ use 5.008001;
 use strict;
 use warnings;
 
-use Carp;
 use File::Spec;
 use File::Temp ();
 
@@ -67,7 +66,7 @@ sub SETUP_CACHE
     return $message;
   }
 
-  carp "Need directory option" unless defined $cache_options->{'directory'};
+  return 'Need directory option' unless defined $cache_options->{'directory'};
 
   return 'Can not load ' . __PACKAGE__ . ": Storable is not installed.\n" unless _LOAD_STORABLE();
 
