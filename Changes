@@ -12,6 +12,9 @@ Revision history for Mail-Mbox-MessageParser
     handle
   - Count the Content-Length of a multipart email that has no closing
     boundary from the start of the body, not the start of the email
+  - When decompressing a file handle, end the child process that feeds the
+    decompressor without running the program's END blocks, or returning
+    into the program if the decompressor can't be run
 
 1.5300  2026-12-08
   - Ignore a cache made by a different version of the module, so that a fix

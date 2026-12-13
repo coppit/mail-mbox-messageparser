@@ -8,6 +8,7 @@ use Carp;
 use File::Spec;
 use File::Temp;
 use FileHandle::Unget;
+use POSIX ();
 
 use Mail::Mbox::MessageParser::Config;
 use Mail::Mbox::MessageParser::MetaInfo;
@@ -568,22 +569,25 @@ sub _DO_NONWINDOWS_DECOMPRESSION
   # The child feeds all of the data to the decompressor, which writes to the parent. Other methods such as open2 would
   # require us to feed the decompressor as we use its output. This way the rest of the code is the same for compressed
   # and uncompressed input.
+  #
+  # The child ends with POSIX::_exit(), so that it doesn't return into the caller's code or run its END blocks. If the
+  # decompressor can't be run, the parent reads nothing, and reports that it isn't a mailbox.
   unless ($pid)
   {
-    open(my $front_of_pipe, '|-', "$filter_command 2>" . File::Spec->devnull())
-      or return (undef, "Can't execute \"$filter_command\" on file handle: $!");
+    my $opened = open(my $front_of_pipe, '|-', "$filter_command 2>" . File::Spec->devnull());
 
-    binmode $front_of_pipe;
+    if ($opened)
+    {
+      binmode $front_of_pipe;
 
-    print $front_of_pipe (<$file_handle>);
+      print $front_of_pipe (<$file_handle>);
 
-    $file_handle->close() or return (undef, "Can't execute \"$filter_command\" on file handle: $!");
+      # Errors aren't checked, because the parent may have stopped reading, in which case it reports the error. (e.g.
+      # Non-mailbox standard input.)
+      close $front_of_pipe;
+    }
 
-    # Errors aren't checked, because the parent may have stopped reading, in which case it reports the error. (e.g.
-    # Non-mailbox standard input.)
-    close $front_of_pipe;
-
-    exit;
+    POSIX::_exit($opened ? 0 : 1);
   }
 
   binmode $decompressed_file_handle;
