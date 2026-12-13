@@ -8,6 +8,7 @@ use File::Spec;
 use File::Temp;
 use FileHandle::Unget;
 use POSIX ();
+use Scalar::Util qw(blessed);
 
 use Mail::Mbox::MessageParser::Config;
 use Mail::Mbox::MessageParser::MetaInfo;
@@ -15,8 +16,6 @@ use Mail::Mbox::MessageParser::MetaInfo;
 use Mail::Mbox::MessageParser::Cache;
 use Mail::Mbox::MessageParser::Grep;
 use Mail::Mbox::MessageParser::Perl;
-
-our @ISA = qw(Exporter);
 
 our $VERSION = '1.5300';
 
@@ -234,7 +233,7 @@ sub _PREPARE_FILE_HANDLE
   }
 
   # Promote this to a FileHandle::Unget if it isn't already
-  $file_handle = FileHandle::Unget->new($file_handle) unless UNIVERSAL::isa($file_handle, 'FileHandle::Unget');
+  $file_handle = FileHandle::Unget->new($file_handle) unless blessed($file_handle) && $file_handle->isa('FileHandle::Unget');
 
   binmode $file_handle;
 

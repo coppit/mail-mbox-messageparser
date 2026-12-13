@@ -9,7 +9,7 @@ use Carp;
 use Mail::Mbox::MessageParser;
 use Mail::Mbox::MessageParser::Config;
 
-our @ISA = qw(Exporter Mail::Mbox::MessageParser);
+our @ISA = qw(Mail::Mbox::MessageParser);
 
 our $VERSION = '1.7006';
 

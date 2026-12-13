@@ -20,6 +20,8 @@ Revision history for Mail-Mbox-MessageParser
   - Return an error from new() when it gets neither a file name nor a file
     handle, and from SETUP_CACHE() when it gets no directory, instead of
     warning and going on with a stream of "uninitialized value" warnings
+  - Drop the checks for Storable, which comes with perl, and list every
+    module the code uses as a prerequisite
 
 1.5300  2026-12-08
   - Ignore a cache made by a different version of the module, so that a fix
