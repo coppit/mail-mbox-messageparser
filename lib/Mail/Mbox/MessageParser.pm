@@ -316,62 +316,58 @@ sub _OPEN_FILE_HANDLE
 
 #-----------------------------------------------------------------------------------------------------------------------
 
+# Reads the start of a file, until it holds one of the given strings, looks binary, or is longer than
+# max_testchar_buffer_size. Then ungets it, so that the file handle is left where it was. Returns what was read, or
+# undef if the file is empty or can't be read.
+sub _READ_TEST_CHARS
+{
+  my $file_handle = shift;
+  my @terminators = @_;
+
+  my $test_chars = '';
+  my $read_result;
+
+  until (grep { index($test_chars, $_) != -1 } @terminators)
+  {
+    $read_result = read($file_handle, $test_chars, 4000, CORE::length($test_chars));
+
+    last unless $read_result;
+
+    last if _IS_BINARY_MAILBOX(\$test_chars);
+
+    if (CORE::length($test_chars) > $Mail::Mbox::MessageParser::Config{'max_testchar_buffer_size'})
+    {
+      _dprint "Couldn't find the end of the first line or paragraph after " .
+        "$Mail::Mbox::MessageParser::Config{'max_testchar_buffer_size'} bytes.";
+
+      last;
+    }
+  }
+
+  $file_handle->ungets($test_chars);
+
+  return $read_result ? $test_chars : undef;
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
 # Takes a reference to a file name or a file handle. A file handle is left where it was. Returns one of: unknown,
 # unknown binary, mailbox, non-mailbox ascii, bzip, bzip2, gzip, compress, xz, lzip
 sub _GET_FILE_TYPE
 {
   my $file_name_or_handle_ref = shift;
 
-  my $file_handle_ref;
-  my $need_to_close_filehandle = 0;
+  my $is_file_name = ref $file_name_or_handle_ref eq 'SCALAR';
+  my $file_handle = $is_file_name ? FileHandle::Unget->new($$file_name_or_handle_ref) : $$file_name_or_handle_ref;
 
-  if (ref $file_name_or_handle_ref eq 'SCALAR')
-  {
-    my $temp = FileHandle::Unget->new($$file_name_or_handle_ref);
-    return 'unknown' unless defined $temp;
-
-    $file_handle_ref = \$temp;
-    $need_to_close_filehandle = 1;
-  }
-  else
-  {
-    $file_handle_ref = $file_name_or_handle_ref;
-  }
+  return 'unknown' unless defined $file_handle;
 
   # Read up to the end of the first paragraph
-  my $test_chars = '';
-  my $read_result;
+  my $test_chars = _READ_TEST_CHARS($file_handle, "\n\n", "\r\n\r\n");
 
-  while (index($test_chars, "\n\n") == -1 && index($test_chars, "\r\n\r\n") == -1)
-  {
-    $read_result = read($$file_handle_ref, $test_chars, 4000, CORE::length($test_chars));
+  $file_handle->close() if $is_file_name;
 
-    last unless defined $read_result && $read_result != 0;
-
-    last if _IS_BINARY_MAILBOX(\$test_chars);
-
-    if (CORE::length($test_chars) > $Mail::Mbox::MessageParser::Config{'max_testchar_buffer_size'})
-    {
-      if (index($test_chars, "\n\n") == -1 && index($test_chars, "\r\n\r\n") == -1)
-      {
-        _dprint "Couldn't find end of first paragraph after " .
-          "$Mail::Mbox::MessageParser::Config{'max_testchar_buffer_size'} bytes.";
-      }
-
-      last;
-    }
-  }
-
-  if ($need_to_close_filehandle)
-  {
-    $$file_handle_ref->close();
-  }
-  else
-  {
-    $$file_handle_ref->ungets($test_chars);
-  }
-
-  return 'unknown' unless defined $read_result && $read_result != 0;
+  return 'unknown' unless defined $test_chars;
 
   unless (_IS_BINARY_MAILBOX(\$test_chars))
   {
@@ -384,78 +380,29 @@ sub _GET_FILE_TYPE
   return 'bzip' if substr($test_chars, 0, 2) eq 'BZ';
   return 'xz' if substr($test_chars, 1, 4) eq '7zXZ';
   return 'lzip' if substr($test_chars, 0, 4) eq 'LZIP';
-  return 'gzip' if ord(substr($test_chars, 0, 1)) == oct(37) && ord(substr($test_chars, 1, 1)) == oct(213);
-  return 'compress' if ord(substr($test_chars, 0, 1)) == oct(37) && ord(substr($test_chars, 1, 1)) == oct(235);
+  return 'gzip' if substr($test_chars, 0, 2) eq "\x1f\x8b";
+  return 'compress' if substr($test_chars, 0, 2) eq "\x1f\x9d";
 
   return 'unknown binary';
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
 
-# Takes a reference to a file name or a file handle. A file handle is left where it was. Returns the endline (undef,
-# "\r\n" or "\n") and an error message (or undef).
+# Takes a reference to a file handle, and leaves the file handle where it was. Returns the endline (undef, "\r\n" or
+# "\n") and an error message (or undef).
 sub _GET_ENDLINE
 {
-  my $file_name_or_handle_ref = shift;
-
-  my $file_handle_ref;
-  my $need_to_close_filehandle = 0;
-
-  if (ref $file_name_or_handle_ref eq 'SCALAR')
-  {
-    my $temp = FileHandle::Unget->new($$file_name_or_handle_ref);
-    return 'unknown' unless defined $temp;
-
-    $file_handle_ref = \$temp;
-    $need_to_close_filehandle = 1;
-  }
-  else
-  {
-    $file_handle_ref = $file_name_or_handle_ref;
-  }
+  my $file_handle_ref = shift;
 
   # Read up to the end of the first line
-  my $test_chars = '';
-  my $read_result;
+  my $test_chars = _READ_TEST_CHARS($$file_handle_ref, "\n");
 
-  while (index($test_chars, "\n") == -1 && index($test_chars, "\r\n") == -1)
-  {
-    $read_result = read($$file_handle_ref, $test_chars, 4000, CORE::length($test_chars));
-
-    last unless defined $read_result && $read_result != 0;
-
-    last if _IS_BINARY_MAILBOX(\$test_chars);
-
-    if (CORE::length($test_chars) > $Mail::Mbox::MessageParser::Config{'max_testchar_buffer_size'})
-    {
-      if (index($test_chars, "\n") == -1 && index($test_chars, "\r\n") == -1)
-      {
-        _dprint "Couldn't find end of first line after " .
-          "$Mail::Mbox::MessageParser::Config{'max_testchar_buffer_size'} bytes.";
-      }
-
-      last;
-    }
-  }
-
-  if ($need_to_close_filehandle)
-  {
-    $$file_handle_ref->close();
-  }
-  else
-  {
-    $$file_handle_ref->ungets($test_chars);
-  }
-
-  return undef unless defined $read_result && $read_result != 0; ## no critic (ProhibitExplicitReturnUndef)
+  return undef unless defined $test_chars; ## no critic (ProhibitExplicitReturnUndef)
 
   return undef if _IS_BINARY_MAILBOX(\$test_chars); ## no critic (ProhibitExplicitReturnUndef)
 
-  my $windows_count = 0;
-  $windows_count++ while $test_chars =~ /\r\n/gs;
-
-  my $unix_count = 0;
-  $unix_count++ while $test_chars =~ /(?<!\r)\n/gs;
+  my $windows_count = () = $test_chars =~ /\r\n/g;
+  my $unix_count = () = $test_chars =~ /(?<!\r)\n/g;
 
   _dprint "Found $unix_count UNIX line endings and $windows_count Windows line endings in a sample of length " .
     CORE::length($test_chars);
@@ -588,29 +535,36 @@ sub _IS_BINARY_MAILBOX
 {
   my $data_ref = shift;
 
-  # Skip empty lines at the start, then find the end of the first paragraph, with Unix line endings
-  my $start = 0;
-  $start += 2 while index($$data_ref, "\n\n", $start) == $start;
-
-  my $data_length = index($$data_ref, "\n\n", $start) - $start;
-
-  # If we didn't succeed with Unix line endings, try DOS line endings
-  if ($data_length == -1)
-  {
-    $start = 0;
-    $start += 4 while index($$data_ref, "\r\n\r\n", $start) == $start;
-
-    $data_length = index($$data_ref, "\r\n\r\n", $start) - $start;
-  }
+  my ($start, $end) = _FIRST_PARAGRAPH($data_ref, "\n\n");
+  ($start, $end) = _FIRST_PARAGRAPH($data_ref, "\r\n\r\n") if $end == -1;
 
   # Didn't find any kind of empty line. Use the whole buffer.
-  $data_length = CORE::length($$data_ref) - $start if $data_length == -1;
+  $end = CORE::length($$data_ref) if $end == -1;
+
+  my $data_length = $end - $start;
+
+  return 0 if $data_length == 0;
 
   my $bin_length = substr($$data_ref, $start, $data_length) =~ tr/[\t\n\x20-\x7e]//c;
 
   my $non_bin_length = $data_length - $bin_length;
 
   return (($non_bin_length / $data_length) <= .70);
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Returns the start and end of the first paragraph, skipping empty lines at the start. The end is -1 if there's no
+# empty line after the paragraph.
+sub _FIRST_PARAGRAPH
+{
+  my $data_ref = shift;
+  my $empty_line = shift;
+
+  my $start = 0;
+  $start += CORE::length($empty_line) while index($$data_ref, $empty_line, $start) == $start;
+
+  return ($start, index($$data_ref, $empty_line, $start));
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
