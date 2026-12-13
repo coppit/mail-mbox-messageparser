@@ -22,6 +22,10 @@ Revision history for Mail-Mbox-MessageParser
     warning and going on with a stream of "uninitialized value" warnings
   - Drop the checks for Storable, which comes with perl, and list every
     module the code uses as a prerequisite
+  - Modernize the tests: "use warnings", no indirect object syntax, spaces
+    instead of tabs, and no checks for Storable
+  - Remove parse_test.pl and announce.sample, leftovers from development
+    and SourceForge announcements
 
 1.5300  2026-12-08
   - Ignore a cache made by a different version of the module, so that a fix
