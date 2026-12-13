@@ -93,14 +93,14 @@ sub new
 
   my $self = _NEW_IMPLEMENTATION($options, $cache_options);
 
+  $self->{'need_to_close_filehandle'} = $need_to_close_filehandle;
+  $self->{'endline'} = $endline;
+
   _dprint 'Instantiate mailbox parser implementation: ' . ref $self;
 
   $self->_print_debug_information();
 
   $self->_read_prologue();
-
-  $self->{'need_to_close_filehandle'} = $need_to_close_filehandle;
-  $self->{'endline'} = $endline;
 
   return $self;
 }
@@ -168,6 +168,8 @@ sub _NEW_IMPLEMENTATION
 sub _init
 {
   my $self = shift;
+
+  $self->{'prologue'} = '';
 
   $self->{'email_line_number'} = 0;
   $self->{'email_offset'} = 0;
