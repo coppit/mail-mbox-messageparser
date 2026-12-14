@@ -7,6 +7,19 @@ Revision history for Mail-Mbox-MessageParser
     and comments without history
   - Fix the examples in the documentation, which used indirect object syntax
     and had a stray semicolon after "while"
+  - Fix new() changing and blessing the caller's options hash, which made
+    a second parser created with the same hash read the first one's file
+    handle
+  - Count the Content-Length of a multipart email that has no closing
+    boundary from the start of the body, not the start of the email
+  - When decompressing a file handle, end the child process that feeds the
+    decompressor without running the program's END blocks, or returning
+    into the program if the decompressor can't be run
+  - Fix a mailbox that grows while it is read with a read_chunk_size of 0:
+    the email being read was dropped
+  - Return an error from new() when it gets neither a file name nor a file
+    handle, and from SETUP_CACHE() when it gets no directory, instead of
+    warning and going on with a stream of "uninitialized value" warnings
 
 1.5300  2026-12-08
   - Ignore a cache made by a different version of the module, so that a fix
