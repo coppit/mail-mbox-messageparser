@@ -137,7 +137,7 @@ sub _email_starts_here
   return 0 unless defined $amount_read;
   return 1 if $amount_read == 0;
 
-  $self->{'file_handle'}->ungets($next_bytes);
+  Mail::Mbox::MessageParser::_UNGETS($self->{'file_handle'}, $next_bytes);
 
   return $next_bytes =~ /\AFrom\s/;
 }

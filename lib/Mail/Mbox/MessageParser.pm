@@ -6,7 +6,7 @@ use warnings;
 
 use File::Spec;
 use File::Temp;
-use FileHandle::Unget;
+use FileHandle;
 use POSIX ();
 use Scalar::Util qw(blessed);
 
@@ -18,6 +18,14 @@ use Mail::Mbox::MessageParser::Grep;
 use Mail::Mbox::MessageParser::Perl;
 
 our $VERSION = '1.5301';
+
+# Whether to push characters back with perl's own ungetc. Since perl 5.8.9 it takes back any number of characters, also
+# on pipes, and reading a plain file handle is much faster than reading a tied one: about 20% of the time it takes to
+# search a mailbox of small emails went to FileHandle::Unget's tied methods. Older perls use FileHandle::Unget. (5.8.9
+# could use ungetc too, but leaving all of 5.8 on FileHandle::Unget means CI's 5.8 tests that path.)
+my $CORE_UNGETC = $] >= 5.010;
+
+require FileHandle::Unget unless $CORE_UNGETC;
 
 # Set by the debug option of new(). Debug messages are printed to STDERR while it's true.
 our $_DEBUG = 0;
@@ -232,8 +240,9 @@ sub _PREPARE_FILE_HANDLE
     return ($opened_file_handle, $file_type, 1, $error, $endline);
   }
 
-  # Promote this to a FileHandle::Unget if it isn't already
-  $file_handle = FileHandle::Unget->new($file_handle) unless blessed($file_handle) && $file_handle->isa('FileHandle::Unget');
+  # Older perls need a FileHandle::Unget to push characters back
+  $file_handle = FileHandle::Unget->new($file_handle)
+    unless $CORE_UNGETC || blessed($file_handle) && $file_handle->isa('FileHandle::Unget');
 
   binmode $file_handle;
 
@@ -276,7 +285,7 @@ sub _OPEN_FILE_HANDLE
 
   unless (_IS_COMPRESSED_TYPE($file_type))
   {
-    my $file_handle = FileHandle::Unget->new($file_name);
+    my $file_handle = _NEW_FILE_HANDLE($file_name);
     return (undef, "Can't open $file_name: $!") unless defined $file_handle;
 
     binmode $file_handle;
@@ -297,7 +306,7 @@ sub _OPEN_FILE_HANDLE
   open my $oldstderr, '>&', \*STDERR or die "Can't save STDERR: $!\n";
   open STDERR, '>', File::Spec->devnull() or die "Can't redirect STDERR to " . File::Spec->devnull() . ": $!\n";
 
-  my $file_handle = FileHandle::Unget->new($filter_command);
+  my $file_handle = _NEW_FILE_HANDLE($filter_command);
 
   return (undef, "Can't execute \"$filter_command\" for file \"$file_name\": $!") unless defined $file_handle;
 
@@ -312,6 +321,35 @@ sub _OPEN_FILE_HANDLE
   }
 
   return ($file_handle, undef);
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Opens a file or command, as FileHandle->new does. Returns a FileHandle::Unget on perls whose ungetc can't push back
+# more than one character.
+sub _NEW_FILE_HANDLE
+{
+  return $CORE_UNGETC ? FileHandle->new(@_) : FileHandle::Unget->new(@_);
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Pushes text back onto a file handle, so that it is read again next. FileHandle::Unget's ungets is used if the handle
+# is one; otherwise perl's ungetc, one character at a time from the last.
+sub _UNGETS
+{
+  my $file_handle = shift;
+  my $text = shift;
+
+  if (blessed($file_handle) && $file_handle->isa('FileHandle::Unget'))
+  {
+    $file_handle->ungets($text);
+    return;
+  }
+
+  IO::Handle::ungetc($file_handle, $_) foreach reverse unpack('C*', $text);
+
+  return;
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -344,7 +382,7 @@ sub _READ_TEST_CHARS
     }
   }
 
-  $file_handle->ungets($test_chars);
+  _UNGETS($file_handle, $test_chars);
 
   return $read_result ? $test_chars : undef;
 }
@@ -358,7 +396,7 @@ sub _GET_FILE_TYPE
   my $file_name_or_handle_ref = shift;
 
   my $is_file_name = ref $file_name_or_handle_ref eq 'SCALAR';
-  my $file_handle = $is_file_name ? FileHandle::Unget->new($$file_name_or_handle_ref) : $$file_name_or_handle_ref;
+  my $file_handle = $is_file_name ? _NEW_FILE_HANDLE($$file_name_or_handle_ref) : $$file_name_or_handle_ref;
 
   return 'unknown' unless defined $file_handle;
 
@@ -453,7 +491,7 @@ sub _DO_WINDOWS_DECOMPRESSION
 
   _dprint "Calling \"$filter_command\" to decompress filehandle";
 
-  my $decompressed_file_handle = FileHandle::Unget->new("$filter_command $temp_file_name |");
+  my $decompressed_file_handle = _NEW_FILE_HANDLE("$filter_command $temp_file_name |");
 
   binmode $decompressed_file_handle;
 
@@ -508,7 +546,7 @@ sub _DO_NONWINDOWS_DECOMPRESSION
     POSIX::_exit($opened ? 0 : 1);
   }
 
-  my $decompressed_file_handle = FileHandle::Unget->new($decompressed_output);
+  my $decompressed_file_handle = $CORE_UNGETC ? $decompressed_output : FileHandle::Unget->new($decompressed_output);
 
   binmode $decompressed_file_handle;
 
