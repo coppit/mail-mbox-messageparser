@@ -8,6 +8,7 @@ use File::Spec;
 use File::Temp;
 use FileHandle::Unget;
 use POSIX ();
+use Scalar::Util qw(blessed);
 
 use Mail::Mbox::MessageParser::Config;
 use Mail::Mbox::MessageParser::MetaInfo;
@@ -15,8 +16,6 @@ use Mail::Mbox::MessageParser::MetaInfo;
 use Mail::Mbox::MessageParser::Cache;
 use Mail::Mbox::MessageParser::Grep;
 use Mail::Mbox::MessageParser::Perl;
-
-our @ISA = qw(Exporter);
 
 our $VERSION = '1.5300';
 
@@ -234,7 +233,7 @@ sub _PREPARE_FILE_HANDLE
   }
 
   # Promote this to a FileHandle::Unget if it isn't already
-  $file_handle = FileHandle::Unget->new($file_handle) unless UNIVERSAL::isa($file_handle, 'FileHandle::Unget');
+  $file_handle = FileHandle::Unget->new($file_handle) unless blessed($file_handle) && $file_handle->isa('FileHandle::Unget');
 
   binmode $file_handle;
 
@@ -317,62 +316,58 @@ sub _OPEN_FILE_HANDLE
 
 #-----------------------------------------------------------------------------------------------------------------------
 
+# Reads the start of a file, until it holds one of the given strings, looks binary, or is longer than
+# max_testchar_buffer_size. Then ungets it, so that the file handle is left where it was. Returns what was read, or
+# undef if the file is empty or can't be read.
+sub _READ_TEST_CHARS
+{
+  my $file_handle = shift;
+  my @terminators = @_;
+
+  my $test_chars = '';
+  my $read_result;
+
+  until (grep { index($test_chars, $_) != -1 } @terminators)
+  {
+    $read_result = read($file_handle, $test_chars, 4000, CORE::length($test_chars));
+
+    last unless $read_result;
+
+    last if _IS_BINARY_MAILBOX(\$test_chars);
+
+    if (CORE::length($test_chars) > $Mail::Mbox::MessageParser::Config{'max_testchar_buffer_size'})
+    {
+      _dprint "Couldn't find the end of the first line or paragraph after " .
+        "$Mail::Mbox::MessageParser::Config{'max_testchar_buffer_size'} bytes.";
+
+      last;
+    }
+  }
+
+  $file_handle->ungets($test_chars);
+
+  return $read_result ? $test_chars : undef;
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
 # Takes a reference to a file name or a file handle. A file handle is left where it was. Returns one of: unknown,
 # unknown binary, mailbox, non-mailbox ascii, bzip, bzip2, gzip, compress, xz, lzip
 sub _GET_FILE_TYPE
 {
   my $file_name_or_handle_ref = shift;
 
-  my $file_handle_ref;
-  my $need_to_close_filehandle = 0;
+  my $is_file_name = ref $file_name_or_handle_ref eq 'SCALAR';
+  my $file_handle = $is_file_name ? FileHandle::Unget->new($$file_name_or_handle_ref) : $$file_name_or_handle_ref;
 
-  if (ref $file_name_or_handle_ref eq 'SCALAR')
-  {
-    my $temp = FileHandle::Unget->new($$file_name_or_handle_ref);
-    return 'unknown' unless defined $temp;
-
-    $file_handle_ref = \$temp;
-    $need_to_close_filehandle = 1;
-  }
-  else
-  {
-    $file_handle_ref = $file_name_or_handle_ref;
-  }
+  return 'unknown' unless defined $file_handle;
 
   # Read up to the end of the first paragraph
-  my $test_chars = '';
-  my $read_result;
+  my $test_chars = _READ_TEST_CHARS($file_handle, "\n\n", "\r\n\r\n");
 
-  while (index($test_chars, "\n\n") == -1 && index($test_chars, "\r\n\r\n") == -1)
-  {
-    $read_result = read($$file_handle_ref, $test_chars, 4000, CORE::length($test_chars));
+  $file_handle->close() if $is_file_name;
 
-    last unless defined $read_result && $read_result != 0;
-
-    last if _IS_BINARY_MAILBOX(\$test_chars);
-
-    if (CORE::length($test_chars) > $Mail::Mbox::MessageParser::Config{'max_testchar_buffer_size'})
-    {
-      if (index($test_chars, "\n\n") == -1 && index($test_chars, "\r\n\r\n") == -1)
-      {
-        _dprint "Couldn't find end of first paragraph after " .
-          "$Mail::Mbox::MessageParser::Config{'max_testchar_buffer_size'} bytes.";
-      }
-
-      last;
-    }
-  }
-
-  if ($need_to_close_filehandle)
-  {
-    $$file_handle_ref->close();
-  }
-  else
-  {
-    $$file_handle_ref->ungets($test_chars);
-  }
-
-  return 'unknown' unless defined $read_result && $read_result != 0;
+  return 'unknown' unless defined $test_chars;
 
   unless (_IS_BINARY_MAILBOX(\$test_chars))
   {
@@ -385,78 +380,29 @@ sub _GET_FILE_TYPE
   return 'bzip' if substr($test_chars, 0, 2) eq 'BZ';
   return 'xz' if substr($test_chars, 1, 4) eq '7zXZ';
   return 'lzip' if substr($test_chars, 0, 4) eq 'LZIP';
-  return 'gzip' if ord(substr($test_chars, 0, 1)) == oct(37) && ord(substr($test_chars, 1, 1)) == oct(213);
-  return 'compress' if ord(substr($test_chars, 0, 1)) == oct(37) && ord(substr($test_chars, 1, 1)) == oct(235);
+  return 'gzip' if substr($test_chars, 0, 2) eq "\x1f\x8b";
+  return 'compress' if substr($test_chars, 0, 2) eq "\x1f\x9d";
 
   return 'unknown binary';
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
 
-# Takes a reference to a file name or a file handle. A file handle is left where it was. Returns the endline (undef,
-# "\r\n" or "\n") and an error message (or undef).
+# Takes a reference to a file handle, and leaves the file handle where it was. Returns the endline (undef, "\r\n" or
+# "\n") and an error message (or undef).
 sub _GET_ENDLINE
 {
-  my $file_name_or_handle_ref = shift;
-
-  my $file_handle_ref;
-  my $need_to_close_filehandle = 0;
-
-  if (ref $file_name_or_handle_ref eq 'SCALAR')
-  {
-    my $temp = FileHandle::Unget->new($$file_name_or_handle_ref);
-    return 'unknown' unless defined $temp;
-
-    $file_handle_ref = \$temp;
-    $need_to_close_filehandle = 1;
-  }
-  else
-  {
-    $file_handle_ref = $file_name_or_handle_ref;
-  }
+  my $file_handle_ref = shift;
 
   # Read up to the end of the first line
-  my $test_chars = '';
-  my $read_result;
+  my $test_chars = _READ_TEST_CHARS($$file_handle_ref, "\n");
 
-  while (index($test_chars, "\n") == -1 && index($test_chars, "\r\n") == -1)
-  {
-    $read_result = read($$file_handle_ref, $test_chars, 4000, CORE::length($test_chars));
-
-    last unless defined $read_result && $read_result != 0;
-
-    last if _IS_BINARY_MAILBOX(\$test_chars);
-
-    if (CORE::length($test_chars) > $Mail::Mbox::MessageParser::Config{'max_testchar_buffer_size'})
-    {
-      if (index($test_chars, "\n") == -1 && index($test_chars, "\r\n") == -1)
-      {
-        _dprint "Couldn't find end of first line after " .
-          "$Mail::Mbox::MessageParser::Config{'max_testchar_buffer_size'} bytes.";
-      }
-
-      last;
-    }
-  }
-
-  if ($need_to_close_filehandle)
-  {
-    $$file_handle_ref->close();
-  }
-  else
-  {
-    $$file_handle_ref->ungets($test_chars);
-  }
-
-  return undef unless defined $read_result && $read_result != 0; ## no critic (ProhibitExplicitReturnUndef)
+  return undef unless defined $test_chars; ## no critic (ProhibitExplicitReturnUndef)
 
   return undef if _IS_BINARY_MAILBOX(\$test_chars); ## no critic (ProhibitExplicitReturnUndef)
 
-  my $windows_count = 0;
-  $windows_count++ while $test_chars =~ /\r\n/gs;
-
-  my $unix_count = 0;
-  $unix_count++ while $test_chars =~ /(?<!\r)\n/gs;
+  my $windows_count = () = $test_chars =~ /\r\n/g;
+  my $unix_count = () = $test_chars =~ /(?<!\r)\n/g;
 
   _dprint "Found $unix_count UNIX line endings and $windows_count Windows line endings in a sample of length " .
     CORE::length($test_chars);
@@ -479,33 +425,6 @@ sub _IS_COMPRESSED_TYPE
   my $file_type = shift;
 
   return $file_type =~ /^(gzip|bzip|bzip2|xz|lzip|compress)$/;
-}
-
-#-----------------------------------------------------------------------------------------------------------------------
-
-# Simulates open(FOO, "-|"). See "man perlfork" for details.
-sub _pipe_from_fork
-{
-  my $parent = shift;
-
-  my $child = FileHandle::Unget->new;
-
-  pipe $parent, $child or die;
-
-  my $pid = fork();
-  return undef unless defined $pid; ## no critic (ProhibitExplicitReturnUndef)
-
-  if ($pid)
-  {
-    close $child;
-  }
-  else
-  {
-    close $parent;
-    open(STDOUT, '>&=', fileno($child)) or die;
-  }
-
-  return $pid;
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -556,13 +475,13 @@ sub _DO_NONWINDOWS_DECOMPRESSION
 
   _dprint "Calling \"$filter_command\" to decompress filehandle";
 
-  my $decompressed_file_handle = FileHandle::Unget->new;
-  my $pid = _pipe_from_fork($decompressed_file_handle);
+  # Fork a child process whose standard output is read through $decompressed_output
+  my $pid = open(my $decompressed_output, '-|');
 
   unless (defined($pid))
   {
     $file_handle->close();
-    die "Can't fork to decompress file handle";
+    die "Can't fork to decompress file handle: $!";
   }
 
   # The child feeds all of the data to the decompressor, which writes to the parent. Other methods such as open2 would
@@ -589,6 +508,8 @@ sub _DO_NONWINDOWS_DECOMPRESSION
     POSIX::_exit($opened ? 0 : 1);
   }
 
+  my $decompressed_file_handle = FileHandle::Unget->new($decompressed_output);
+
   binmode $decompressed_file_handle;
 
   return ($decompressed_file_handle, undef);
@@ -614,29 +535,36 @@ sub _IS_BINARY_MAILBOX
 {
   my $data_ref = shift;
 
-  # Skip empty lines at the start, then find the end of the first paragraph, with Unix line endings
-  my $start = 0;
-  $start += 2 while index($$data_ref, "\n\n", $start) == $start;
-
-  my $data_length = index($$data_ref, "\n\n", $start) - $start;
-
-  # If we didn't succeed with Unix line endings, try DOS line endings
-  if ($data_length == -1)
-  {
-    $start = 0;
-    $start += 4 while index($$data_ref, "\r\n\r\n", $start) == $start;
-
-    $data_length = index($$data_ref, "\r\n\r\n", $start) - $start;
-  }
+  my ($start, $end) = _FIRST_PARAGRAPH($data_ref, "\n\n");
+  ($start, $end) = _FIRST_PARAGRAPH($data_ref, "\r\n\r\n") if $end == -1;
 
   # Didn't find any kind of empty line. Use the whole buffer.
-  $data_length = CORE::length($$data_ref) - $start if $data_length == -1;
+  $end = CORE::length($$data_ref) if $end == -1;
+
+  my $data_length = $end - $start;
+
+  return 0 if $data_length == 0;
 
   my $bin_length = substr($$data_ref, $start, $data_length) =~ tr/[\t\n\x20-\x7e]//c;
 
   my $non_bin_length = $data_length - $bin_length;
 
   return (($non_bin_length / $data_length) <= .70);
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Returns the start and end of the first paragraph, skipping empty lines at the start. The end is -1 if there's no
+# empty line after the paragraph.
+sub _FIRST_PARAGRAPH
+{
+  my $data_ref = shift;
+  my $empty_line = shift;
+
+  my $start = 0;
+  $start += CORE::length($empty_line) while index($$data_ref, $empty_line, $start) == $start;
+
+  return ($start, index($$data_ref, $empty_line, $start));
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -825,37 +753,6 @@ sub read_next_email
 
 #-----------------------------------------------------------------------------------------------------------------------
 
-# Returns the header lines of the email header which have the given name, such as 'From:', 'Received:' or 'From '.
-# Folded lines are returned whole, with their line endings. In list context all of them are returned, and otherwise
-# the first. 'From' (with no colon or space) also matches the Gnus headers 'X-From-Line:' and 'X-Draft-From:'.
-sub _GET_HEADER_FIELD
-{
-  my $email_header = shift;
-  my $header_name = shift;
-  my $endline = shift;
-
-  die unless ref $email_header;
-
-  if ($header_name =~ /^From$/i &&
-      $$email_header =~ /^((?:From\s|X-From-Line:|X-Draft-From:).*$endline(\s.*$endline)*)/im)
-  {
-    return wantarray ? ($1) : $1;
-  }
-
-  my @matches = $$email_header =~ /^($header_name\s.*$endline(?:\s.*$endline)*)/igm;
-
-  return wantarray ? @matches : shift @matches if @matches;
-
-  if (lc $header_name eq 'from ' && $$email_header =~ /^(From\s.*$endline(\s.*$endline)*)/im)
-  {
-    return wantarray ? ($1) : $1;
-  }
-
-  return undef; ## no critic (ProhibitExplicitReturnUndef)
-}
-
-#-----------------------------------------------------------------------------------------------------------------------
-
 1;
 __END__
 
@@ -902,26 +799,18 @@ Mail::Mbox::MessageParser - A fast and simple mbox folder reader
 
 =head1 DESCRIPTION
 
-This module implements a fast but simple mbox folder reader. One of three
-implementations (Cache, Grep, Perl) will be used depending on the wishes of the
-user and the system configuration. The first implementation is a cached-based
-one which stores email information about mailboxes on the file system.
-Subsequent accesses will be faster because no analysis of the mailbox will be
-needed. The second implementation is one based on GNU grep, and is
-significantly faster than the Perl version for mailboxes which contain very
-large (10MB) emails. The final implementation is a fast Perl-based one which
-should always be applicable.
+This module reads the emails in an mbox mailbox one at a time, as fast as it
+can. It splits the mailbox into emails, but doesn't parse the emails. It reads
+mailboxes compressed with bzip2, gzip, lzip or xz, and mailboxes with DOS line
+endings, and it keeps a multipart email whole when one of its parts has a
+"From " line, such as a forwarded email.
 
-The Cache implementation is about 6 times faster than the standard Perl
-implementation. The Grep implementation is about 4 times faster than the
-standard Perl implementation. If you have GNU grep, it's best to enable both
-the Cache and Grep implementations. If the cache information is available,
-you'll get very fast speeds. Otherwise, you'll take about a 1/3 performance
-hit when the Grep version is used instead.
-
-The overriding requirement for this module is speed. If you wish more
-sophisticated parsing, use Mail::MboxParser (which is based on this module) or
-Mail::Box.
+There are two implementations, and I<new()> picks one. The Perl
+implementation parses the mailbox. The cache implementation uses the offset
+and length of each email that the Perl implementation found the last time it
+read the mailbox, and is about two and a half times as fast. See
+I<SETUP_CACHE()>. A third implementation, which used GNU grep to find the
+emails, is disabled.
 
 
 =head2 METHODS AND FUNCTIONS
@@ -1097,8 +986,40 @@ http://grepmail.sf.net/ for previous versions of grepmail which included early
 versions of this code.
 
 
+=head1 ALTERNATIVES
+
+Other modules that read mbox mailboxes do more with them, but are slower, and
+don't read compressed mailboxes or give each email's line number:
+
+=over 4
+
+=item L<Email::Folder::Mbox>
+
+Returns the text of each email. It also reads mailboxes whose emails are
+delimited by their Content-Length headers (mboxcl2), and can remove the ">"
+from ">From " lines (mboxrd). It takes about twice as long as this module.
+
+=item L<Mail::Box>
+
+A library for mail folders of many kinds (mbox, Maildir, MH, IMAP and more),
+which parses each email into its header and body, and can change and write
+folders. It takes about eight times as long as this module.
+
+=item L<Mail::MboxParser>
+
+Parses each email into header fields, body and attachments, and uses this
+module to split the mailbox if it is installed. It hasn't been released since
+2005.
+
+=back
+
+Email::Folder::Mbox and Mail::Box also take a "From " line after a blank line
+inside an email, such as one in a forwarded email, as the start of a new email
+more often than this module does.
+
+
 =head1 SEE ALSO
 
-Mail::MboxParser, Mail::Box
+L<Email::Folder::Mbox>, L<Mail::Box>, L<Mail::MboxParser>
 
 =cut

@@ -9,8 +9,6 @@ use File::Temp ();
 
 use Mail::Mbox::MessageParser;
 
-our @ISA = qw(Exporter);
-
 our $VERSION = '0.0202';
 
 our $_DEBUG;
@@ -40,17 +38,6 @@ my $_WARNED_ABOUT_FILE_NAME = 0;
 
 #-----------------------------------------------------------------------------------------------------------------------
 
-sub _LOAD_STORABLE
-{
-  return 0 unless eval { require Storable };
-
-  Storable->import();
-
-  return 1;
-}
-
-#-----------------------------------------------------------------------------------------------------------------------
-
 sub SETUP_CACHE
 {
   my $cache_options = shift;
@@ -68,7 +55,8 @@ sub SETUP_CACHE
 
   return 'Need directory option' unless defined $cache_options->{'directory'};
 
-  return 'Can not load ' . __PACKAGE__ . ": Storable is not installed.\n" unless _LOAD_STORABLE();
+  # Loaded here, so that programs that don't use the cache don't spend time loading it
+  require Storable;
 
   my $directory = $cache_options->{'directory'};
 
@@ -396,9 +384,6 @@ sub _ENTRY_STILL_VALID
 
 sub WRITE_CACHE
 {
-  # In case this is called during cleanup following an error loading Storable
-  return unless defined $Storable::VERSION;
-
   return unless defined $_CACHE_OPTIONS{'directory'};
 
   _WRITE_ENTRY($_) foreach keys %$_CACHE;

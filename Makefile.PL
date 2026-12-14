@@ -20,10 +20,15 @@ WriteMakefile(
 
   PREREQ_PM => {
     'Carp'              => 0,
+    'Cwd'               => 0,
+    'Digest::MD5'       => 0,
+    'File::Path'        => 0,
     'File::Spec'        => 0,
     'File::Temp'        => 0,
     'FileHandle::Unget' => 0,
     'IPC::Cmd'          => 0,
+    'POSIX'             => 0,
+    'Scalar::Util'      => 0,
     'Storable'          => 0,
   },
 

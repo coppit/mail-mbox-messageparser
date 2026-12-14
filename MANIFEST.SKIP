@@ -28,9 +28,7 @@
 ^\.github/
 ^todo$
 ^DEVELOPERNOTES$
-^announce.sample$
 ^old/
 \.tar\.gz$
 ^MYMETA.(json|yml)
-parse_test.pl
 
