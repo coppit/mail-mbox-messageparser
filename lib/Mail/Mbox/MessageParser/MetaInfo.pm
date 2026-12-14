@@ -5,7 +5,6 @@ use strict;
 use warnings;
 
 use File::Spec;
-use File::Temp ();
 
 use Mail::Mbox::MessageParser;
 
@@ -418,6 +417,7 @@ sub _WRITE_ENTRY
 
   eval
   {
+    require File::Temp;
     ($temp_handle, $temp_file) = File::Temp::tempfile("$cache_file.XXXXXXXX", SUFFIX => '.tmp', UNLINK => 0);
     binmode $temp_handle;
 

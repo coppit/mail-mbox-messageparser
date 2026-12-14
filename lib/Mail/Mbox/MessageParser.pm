@@ -5,9 +5,7 @@ use strict;
 use warnings;
 
 use File::Spec;
-use File::Temp;
 use FileHandle;
-use POSIX ();
 use Scalar::Util qw(blessed);
 
 use Mail::Mbox::MessageParser::Config;
@@ -478,6 +476,8 @@ sub _DO_WINDOWS_DECOMPRESSION
 
   my $filter_command = qq{"$program" -cd};
 
+  require File::Temp;
+
   my ($temp_file_handle, $temp_file_name) =
     File::Temp::tempfile('mail-mbox-messageparser-XXXXXX', SUFFIX => '.tmp', TMPDIR => 1, UNLINK => 1);
 
@@ -543,6 +543,7 @@ sub _DO_NONWINDOWS_DECOMPRESSION
       close $front_of_pipe;
     }
 
+    require POSIX;
     POSIX::_exit($opened ? 0 : 1);
   }
 

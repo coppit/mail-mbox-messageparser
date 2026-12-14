@@ -6,6 +6,15 @@ Revision history for Mail-Mbox-MessageParser
     tied handle. Searching a 10 MB mailbox of small emails with grepmail
     takes about 13% less time. FileHandle::Unget is now needed only on
     perls older than 5.10, and a FileHandle::Unget passed in still works.
+  - Load File::Temp and POSIX only when they are needed (for decompressing
+    on Windows, writing the cache, and ending the decompression child).
+    Loading them took about 8 ms, which is 10-20% of reading a 10 MB
+    mailbox.
+  - Compile the patterns that depend on the line ending once, and check the
+    buffer before the file handle in end_of_file.
+  - Look for the decompressors in the PATH with a few lines of our own instead
+    of IPC::Cmd, which took about 25 ms to load. IPC::Cmd is no longer a
+    prerequisite.
 
 1.5301  2026-12-14
   - Move the TODO items to GitHub issues and remove the TODO file
