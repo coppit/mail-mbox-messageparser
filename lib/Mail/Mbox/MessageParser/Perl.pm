@@ -95,10 +95,13 @@ sub end_of_file
 {
   my $self = shift;
 
+  # Emails that are already in the buffer are read first
+  return 0 unless $self->{'END_OF_EMAIL'} == length($self->{'READ_BUFFER'});
+
   # Reset eof in case the file was appended to. See perldoc -f seek for details.
   seek($self->{'file_handle'}, 0, 1) if eof $self->{'file_handle'};
 
-  return eof $self->{'file_handle'} && $self->{'END_OF_EMAIL'} == length($self->{'READ_BUFFER'});
+  return eof $self->{'file_handle'};
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -192,6 +195,27 @@ sub _drop_read_emails
 
 #-----------------------------------------------------------------------------------------------------------------------
 
+# The patterns that depend on the line ending and are used for every email, compiled once for each line ending instead
+# of each time they are used
+{
+  my %endline_patterns;
+
+  sub _endline_patterns
+  {
+    my $endline = shift;
+
+    return $endline_patterns{$endline} ||= {
+      'endline' => qr/$endline/,
+      'included_message' =>
+        qr/$endline-----(?: Begin Included Message |Original Message)-----$endline[^\r\n]*(?:$endline)*$/i,
+      'ends_with_blank_line' => qr/$endline$endline$/,
+      'multipart_content_type' => qr/^(content-type: *multipart[^\n\r]*$endline( [^\n\r]*$endline)*)/im,
+    };
+  }
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
 sub _read_rest_of_email
 {
   my $self = shift;
@@ -221,10 +245,11 @@ sub _read_rest_of_email
         $end_of_string = substr($self->{'READ_BUFFER'}, $self->{'END_OF_EMAIL'} - $backup_amount, $backup_amount);
       } while (index($end_of_string, "$endline$endline") == -1 && $backup_amount < $email_length);
 
-      next if $end_of_string =~
-        /$endline-----(?: Begin Included Message |Original Message)-----$endline[^\r\n]*(?:$endline)*$/i;
+      my $patterns = _endline_patterns($endline);
 
-      next unless $end_of_string =~ /$endline$endline$/;
+      next if $end_of_string =~ $patterns->{'included_message'};
+
+      next unless $end_of_string =~ $patterns->{'ends_with_blank_line'};
 
       # Found the next email!
       return;
@@ -275,11 +300,13 @@ sub _multipart_boundary
   my $header = substr($self->{'READ_BUFFER'}, $self->{'START_OF_EMAIL'},
                       $self->{'START_OF_BODY'} - $self->{'START_OF_EMAIL'});
 
+  my $patterns = _endline_patterns($endline);
+
   return undef ## no critic (ProhibitExplicitReturnUndef)
-    unless $header =~ /^(content-type: *multipart[^\n\r]*$endline( [^\n\r]*$endline)*)/im;
+    unless $header =~ $patterns->{'multipart_content_type'};
 
   my $content_type_header = $1;
-  $content_type_header =~ s/$endline//g;
+  $content_type_header =~ s/$patterns->{'endline'}//g;
 
   return $1 if $content_type_header =~ /boundary *= *"([^"]*)"/i ||
                $content_type_header =~ /boundary *= *([-0-9A-Za-z'()+_,.\/:=? ]*[-0-9A-Za-z'()+_,.\/:=?])/i;
