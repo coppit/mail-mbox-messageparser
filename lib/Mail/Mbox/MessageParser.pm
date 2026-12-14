@@ -15,7 +15,7 @@ use Mail::Mbox::MessageParser::Cache;
 use Mail::Mbox::MessageParser::Grep;
 use Mail::Mbox::MessageParser::Perl;
 
-our $VERSION = '1.5301';
+our $VERSION = '1.5302';
 
 # Whether to push characters back with perl's own ungetc. Since perl 5.8.9 it takes back any number of characters, also
 # on pipes, and reading a plain file handle is much faster than reading a tied one: about 20% of the time it takes to

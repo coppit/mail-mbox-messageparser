@@ -8,7 +8,7 @@ use File::Spec;
 
 use Mail::Mbox::MessageParser;
 
-our $VERSION = '0.0203';
+our $VERSION = '0.0204';
 
 our $_DEBUG;
 *_DEBUG = \$Mail::Mbox::MessageParser::_DEBUG;

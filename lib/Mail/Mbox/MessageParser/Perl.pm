@@ -11,7 +11,7 @@ use Mail::Mbox::MessageParser::Config;
 
 our @ISA = qw(Mail::Mbox::MessageParser);
 
-our $VERSION = '1.6009';
+our $VERSION = '1.6010';
 
 our $_DEBUG;
 *_DEBUG = \$Mail::Mbox::MessageParser::_DEBUG;
