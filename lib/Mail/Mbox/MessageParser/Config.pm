@@ -17,8 +17,8 @@ my %LOAD_ENV = map { $_ => $ENV{$_} } grep { /^MMMP_|^PATH$/ } keys %ENV;
 #-----------------------------------------------------------------------------------------------------------------------
 
 # Finds a program. An environment variable such as MMMP_GZIP overrides the search: set it to the program's path to use
-# that program, or to an empty string to disable it. Otherwise the program is looked for in the PATH with IPC::Cmd's
-# can_run(). Returns undef if it isn't found.
+# that program, or to an empty string to disable it. Otherwise the program is looked for in the PATH. Returns undef if
+# it isn't found.
 sub _find_program
 {
   my $name = shift;
@@ -32,14 +32,55 @@ sub _find_program
 
   local $ENV{'PATH'} = $LOAD_ENV{'PATH'};
 
-  # Loading IPC::Cmd and calling can_run() takes about 0.09s of CPU, more than parsing a small mailbox, so it is only
-  # done when a program is needed.
-  require IPC::Cmd;
+  return _search_path($name);
+}
 
-  # Older versions of IPC::Cmd return an empty string, not undef, when the program isn't found
-  my $path = IPC::Cmd::can_run($name);
+#-----------------------------------------------------------------------------------------------------------------------
 
-  return defined $path && $path ne '' ? $path : undef;
+# Looks for a program in the PATH, the way IPC::Cmd's can_run() does: the first executable file of that name, or on
+# Windows the first file with one of the PATHEXT extensions, looking in the current folder last. Returns undef if it
+# isn't found.
+#
+# This doesn't use can_run() because loading IPC::Cmd, which loads ExtUtils::MakeMaker, takes about 25 ms of CPU, more
+# than parsing a small mailbox, and every compressed mailbox needs a program. File::Which is fast but isn't a core
+# module. The search itself is a few lines.
+sub _search_path
+{
+  my $name = shift;
+
+  require File::Spec;
+
+  my @extensions = ('');
+  my @folders = File::Spec->path;
+
+  if ($^O eq 'MSWin32')
+  {
+    my $pathext = defined $ENV{'PATHEXT'} ? $ENV{'PATHEXT'} : '.com;.exe;.bat;.cmd';
+    @extensions = grep { $_ ne '' } split /;/, $pathext;
+    unshift @extensions, '' if grep { $name =~ /\Q$_\E$/i } @extensions;
+    push @folders, File::Spec->curdir;
+  }
+
+  foreach my $folder (@folders)
+  {
+    next if !defined $folder || $folder eq '' || !-d $folder;
+
+    foreach my $extension (@extensions)
+    {
+      my $path = File::Spec->catfile($folder, $name . $extension);
+
+      if ($^O eq 'MSWin32')
+      {
+        return $path if -e $path && !-d _;
+      }
+      else
+      {
+        return $path if -x $path && !-d _;
+      }
+    }
+  }
+
+  return;
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
