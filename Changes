@@ -1,5 +1,12 @@
 Revision history for Mail-Mbox-MessageParser
 
+1.5302  Not Released
+  - Read file handles directly and push characters back with perl's own
+    ungetc on perl 5.10 and newer, instead of through FileHandle::Unget's
+    tied handle. Searching a 10 MB mailbox of small emails with grepmail
+    takes about 13% less time. FileHandle::Unget is now needed only on
+    perls older than 5.10, and a FileHandle::Unget passed in still works.
+
 1.5301  2026-12-14
   - Move the TODO items to GitHub issues and remove the TODO file
   - Restyle the code: 120-column lines, separator comments, one module per

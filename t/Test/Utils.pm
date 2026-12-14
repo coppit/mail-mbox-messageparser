@@ -4,7 +4,7 @@ use strict;
 use warnings;
 use Exporter;
 use Test::More;
-use FileHandle::Unget;
+use FileHandle;
 use File::Path qw( remove_tree );
 use File::Spec::Functions qw( :ALL );
 use File::Temp;
@@ -70,7 +70,7 @@ sub InitializeCache
 
   Mail::Mbox::MessageParser::SETUP_CACHE({'directory' => $cache_file});
 
-  my $filehandle = FileHandle::Unget->new($filename);
+  my $filehandle = FileHandle->new($filename);
 
   my $folder_reader =
       Mail::Mbox::MessageParser->new( {
