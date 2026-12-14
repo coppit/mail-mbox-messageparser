@@ -9,7 +9,7 @@ use File::Temp ();
 
 use Mail::Mbox::MessageParser;
 
-our $VERSION = '0.0202';
+our $VERSION = '0.0203';
 
 our $_DEBUG;
 *_DEBUG = \$Mail::Mbox::MessageParser::_DEBUG;

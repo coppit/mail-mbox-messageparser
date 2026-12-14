@@ -17,7 +17,7 @@ use Mail::Mbox::MessageParser::Cache;
 use Mail::Mbox::MessageParser::Grep;
 use Mail::Mbox::MessageParser::Perl;
 
-our $VERSION = '1.5300';
+our $VERSION = '1.5301';
 
 # Set by the debug option of new(). Debug messages are printed to STDERR while it's true.
 our $_DEBUG = 0;
