@@ -36,7 +36,8 @@ sub read_emails
 my $expected = read_emails(FileHandle->new($mailbox));
 ok(scalar @$expected > 1, 'a plain file handle reads the emails');
 
-my $pipe = FileHandle->new(qq{"$^X" -pe1 "$mailbox" |});
+# In binary mode, so that Windows doesn't turn the line endings into CRLF
+my $pipe = FileHandle->new(qq{"$^X" -e "binmode STDIN; binmode STDOUT; print while <STDIN>" < "$mailbox" |});
 is_deeply(read_emails($pipe), $expected, 'a pipe reads the same emails');
 
 SKIP:
