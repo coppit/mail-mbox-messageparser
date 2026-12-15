@@ -15,6 +15,10 @@ Revision history for Mail-Mbox-MessageParser
   - Look for the decompressors in the PATH with a few lines of our own instead
     of IPC::Cmd, which took about 25 ms to load. IPC::Cmd is no longer a
     prerequisite.
+  - Replace the Free Software Foundation's old postal address in LICENSE with
+    its web addresses, as in the FSF's current license text. Thanks to
+    pghmcfc for the report.
+    https://github.com/coppit/filehandle-unget/issues/9
 
 1.5301  2026-12-14
   - Move the TODO items to GitHub issues and remove the TODO file
